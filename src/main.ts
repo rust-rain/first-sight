@@ -102,6 +102,57 @@ async function startCamera(): Promise<void> {
   }
 }
 
+function drawRoundedRect(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  context.beginPath();
+  context.moveTo(x + radius, y);
+  context.lineTo(x + width - radius, y);
+  context.quadraticCurveTo(x + width, y, x + width, y + radius);
+  context.lineTo(x + width, y + height - radius);
+  context.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  context.lineTo(x + radius, y + height);
+  context.quadraticCurveTo(x, y + height, x, y + height - radius);
+  context.lineTo(x, y + radius);
+  context.quadraticCurveTo(x, y, x + radius, y);
+  context.closePath();
+}
+
+function drawCaptureOverlay(context: CanvasRenderingContext2D, width: number, height: number): void {
+  const padding = Math.max(24, Math.round(width * 0.035));
+  const cardHeight = Math.max(132, Math.round(height * 0.16));
+  const cardY = height - cardHeight - padding;
+  const cardRadius = Math.max(22, Math.round(width * 0.025));
+  const modeLabel = viewMode === 'baby' ? 'Baby view' : 'Adult comparison';
+
+  const fade = context.createLinearGradient(0, cardY - padding * 2, 0, height);
+  fade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  fade.addColorStop(1, 'rgba(24, 12, 9, 0.64)');
+  context.fillStyle = fade;
+  context.fillRect(0, cardY - padding * 2, width, height - cardY + padding * 2);
+
+  drawRoundedRect(context, padding, cardY, width - padding * 2, cardHeight, cardRadius);
+  context.fillStyle = 'rgba(255, 247, 240, 0.88)';
+  context.fill();
+
+  context.fillStyle = '#8f4d36';
+  context.font = `700 ${Math.max(15, Math.round(width * 0.017))}px system-ui, sans-serif`;
+  context.fillText('PRO BABY EYES', padding * 1.55, cardY + cardHeight * 0.31);
+
+  context.fillStyle = '#301d18';
+  context.font = `800 ${Math.max(26, Math.round(width * 0.035))}px system-ui, sans-serif`;
+  context.fillText(`${ageOutput.value} · ${modeLabel}`, padding * 1.55, cardY + cardHeight * 0.61);
+
+  context.fillStyle = '#66483e';
+  context.font = `500 ${Math.max(15, Math.round(width * 0.016))}px system-ui, sans-serif`;
+  context.fillText('Approximate educational simulation — not medical advice', padding * 1.55, cardY + cardHeight * 0.82);
+}
+
 function drawFilteredCapture(): boolean {
   const context = canvas.getContext('2d');
   if (!context || video.videoWidth === 0 || video.videoHeight === 0) return false;
@@ -112,14 +163,7 @@ function drawFilteredCapture(): boolean {
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
   context.filter = 'none';
-  context.fillStyle = 'rgba(34, 20, 16, 0.58)';
-  context.fillRect(0, canvas.height - 92, canvas.width, 92);
-  context.fillStyle = '#fff7f0';
-  context.font = `${Math.max(24, Math.round(canvas.width * 0.032))}px system-ui, sans-serif`;
-  const modeLabel = viewMode === 'baby' ? 'baby view' : 'adult comparison';
-  context.fillText(`Pro Baby Eyes · ${ageOutput.value} · ${modeLabel}`, 28, canvas.height - 52);
-  context.font = `${Math.max(16, Math.round(canvas.width * 0.018))}px system-ui, sans-serif`;
-  context.fillText('Approximate educational simulation — not medical advice', 28, canvas.height - 24);
+  drawCaptureOverlay(context, canvas.width, canvas.height);
   return true;
 }
 
