@@ -33,6 +33,11 @@
           </div>
           <input id="ageSlider" type="range" min="0" max="12" step="0.1" value="0" />
           <div class="preset-row" id="presetRow" aria-label="Age presets"></div>
+          <div class="view-toggle" role="group" aria-label="View mode">
+            <button id="babyViewButton" type="button" aria-pressed="true">Baby view</button>
+            <button id="adultViewButton" type="button" aria-pressed="false">Adult comparison</button>
+          </div>
+          <p class="mode-note" id="modeNote">Baby view applies the age-based approximation to the live camera.</p>
           <article class="fact-card">
             <h2 id="stageTitle">Newborn vision</h2>
             <p id="stageFact"></p>

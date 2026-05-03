@@ -2,6 +2,7 @@ import './styles.css';
 import { cssFilterForAge, currentStage, formatAge } from './visionModel';
 
 type AppState = 'idle' | 'starting-camera' | 'camera-running' | 'error' | 'captured';
+type ViewMode = 'baby' | 'adult';
 
 const video = document.querySelector<HTMLVideoElement>('#camera')!;
 const canvas = document.querySelector<HTMLCanvasElement>('#captureCanvas')!;
@@ -15,9 +16,13 @@ const stageFact = document.querySelector<HTMLParagraphElement>('#stageFact')!;
 const captureButton = document.querySelector<HTMLButtonElement>('#captureButton')!;
 const shareButton = document.querySelector<HTMLButtonElement>('#shareButton')!;
 const presetRow = document.querySelector<HTMLDivElement>('#presetRow')!;
+const babyViewButton = document.querySelector<HTMLButtonElement>('#babyViewButton')!;
+const adultViewButton = document.querySelector<HTMLButtonElement>('#adultViewButton')!;
+const modeNote = document.querySelector<HTMLParagraphElement>('#modeNote')!;
 
 let latestCapture: Blob | null = null;
 let appState: AppState = 'idle';
+let viewMode: ViewMode = 'baby';
 
 function setAppState(nextState: AppState, message?: string): void {
   appState = nextState;
@@ -38,14 +43,33 @@ function clearCapture(): void {
   shareButton.disabled = true;
 }
 
+function filterForCurrentView(age: number): string {
+  return viewMode === 'baby' ? cssFilterForAge(age) : 'none';
+}
+
+function updateViewModeUi(): void {
+  babyViewButton.setAttribute('aria-pressed', String(viewMode === 'baby'));
+  adultViewButton.setAttribute('aria-pressed', String(viewMode === 'adult'));
+  modeNote.textContent = viewMode === 'baby'
+    ? 'Baby view applies the age-based approximation to the live camera.'
+    : 'Adult comparison temporarily removes the filter while keeping the selected baby age.';
+}
+
 function updateSimulation(): void {
   const age = Number(ageSlider.value);
-  video.style.filter = cssFilterForAge(age);
+  video.style.filter = filterForCurrentView(age);
   ageOutput.value = formatAge(age);
 
   const stage = currentStage(age);
   stageTitle.textContent = stage.title;
   stageFact.textContent = stage.fact;
+  updateViewModeUi();
+}
+
+function setViewMode(nextMode: ViewMode): void {
+  viewMode = nextMode;
+  clearCapture();
+  updateSimulation();
 }
 
 async function startCamera(): Promise<void> {
@@ -92,7 +116,8 @@ function drawFilteredCapture(): boolean {
   context.fillRect(0, canvas.height - 92, canvas.width, 92);
   context.fillStyle = '#fff7f0';
   context.font = `${Math.max(24, Math.round(canvas.width * 0.032))}px system-ui, sans-serif`;
-  context.fillText(`Pro Baby Eyes · ${ageOutput.value}`, 28, canvas.height - 52);
+  const modeLabel = viewMode === 'baby' ? 'baby view' : 'adult comparison';
+  context.fillText(`Pro Baby Eyes · ${ageOutput.value} · ${modeLabel}`, 28, canvas.height - 52);
   context.font = `${Math.max(16, Math.round(canvas.width * 0.018))}px system-ui, sans-serif`;
   context.fillText('Approximate educational simulation — not medical advice', 28, canvas.height - 24);
   return true;
@@ -106,7 +131,7 @@ async function captureImage(): Promise<void> {
 
 async function shareImage(): Promise<void> {
   if (!latestCapture) return;
-  const file = new File([latestCapture], `pro-baby-eyes-${ageSlider.value}-months.png`, { type: 'image/png' });
+  const file = new File([latestCapture], `pro-baby-eyes-${ageSlider.value}-months-${viewMode}.png`, { type: 'image/png' });
 
   if (navigator.canShare?.({ files: [file] })) {
     await navigator.share({
@@ -144,6 +169,8 @@ ageSlider.addEventListener('input', () => {
 });
 captureButton.addEventListener('click', () => void captureImage());
 shareButton.addEventListener('click', () => void shareImage());
+babyViewButton.addEventListener('click', () => setViewMode('baby'));
+adultViewButton.addEventListener('click', () => setViewMode('adult'));
 
 updateSimulation();
 setAppState('idle', 'Camera preview');
