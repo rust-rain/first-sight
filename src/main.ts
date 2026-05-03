@@ -1,10 +1,13 @@
 import './styles.css';
 import { cssFilterForAge, currentStage, formatAge } from './visionModel';
 
+type AppState = 'idle' | 'starting-camera' | 'camera-running' | 'error' | 'captured';
+
 const video = document.querySelector<HTMLVideoElement>('#camera')!;
 const canvas = document.querySelector<HTMLCanvasElement>('#captureCanvas')!;
 const startCameraButton = document.querySelector<HTMLButtonElement>('#startCamera')!;
 const cameraEmpty = document.querySelector<HTMLDivElement>('#cameraEmpty')!;
+const cameraEmptyText = cameraEmpty.querySelector('span')!;
 const ageSlider = document.querySelector<HTMLInputElement>('#ageSlider')!;
 const ageOutput = document.querySelector<HTMLOutputElement>('#ageOutput')!;
 const stageTitle = document.querySelector<HTMLHeadingElement>('#stageTitle')!;
@@ -14,6 +17,26 @@ const shareButton = document.querySelector<HTMLButtonElement>('#shareButton')!;
 const presetRow = document.querySelector<HTMLDivElement>('#presetRow')!;
 
 let latestCapture: Blob | null = null;
+let appState: AppState = 'idle';
+
+function setAppState(nextState: AppState, message?: string): void {
+  appState = nextState;
+  const cameraIsRunning = appState === 'camera-running' || appState === 'captured';
+  const isStarting = appState === 'starting-camera';
+
+  startCameraButton.disabled = isStarting;
+  startCameraButton.textContent = isStarting ? 'Starting…' : 'Start camera';
+  captureButton.disabled = !cameraIsRunning;
+  shareButton.disabled = !latestCapture;
+
+  cameraEmpty.classList.toggle('hidden', cameraIsRunning);
+  if (message) cameraEmptyText.textContent = message;
+}
+
+function clearCapture(): void {
+  latestCapture = null;
+  shareButton.disabled = true;
+}
 
 function updateSimulation(): void {
   const age = Number(ageSlider.value);
@@ -26,24 +49,38 @@ function updateSimulation(): void {
 }
 
 async function startCamera(): Promise<void> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    video: {
-      facingMode: 'environment',
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
-    },
-    audio: false,
-  });
+  if (appState === 'starting-camera') return;
 
-  video.srcObject = stream;
-  await video.play();
-  cameraEmpty.classList.add('hidden');
-  captureButton.disabled = false;
+  clearCapture();
+  setAppState('starting-camera', 'Requesting camera permission…');
+
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Camera APIs are unavailable in this browser. Try a modern mobile browser over HTTPS or localhost.');
+    }
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: 'environment',
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
+      audio: false,
+    });
+
+    video.srcObject = stream;
+    await video.play();
+    setAppState('camera-running');
+  } catch (error) {
+    console.error(error);
+    const reason = error instanceof Error ? error.message : 'Camera permission failed.';
+    setAppState('error', `${reason} Camera access usually requires localhost or HTTPS.`);
+  }
 }
 
-function drawFilteredCapture(): void {
+function drawFilteredCapture(): boolean {
   const context = canvas.getContext('2d');
-  if (!context || video.videoWidth === 0 || video.videoHeight === 0) return;
+  if (!context || video.videoWidth === 0 || video.videoHeight === 0) return false;
 
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
@@ -58,12 +95,13 @@ function drawFilteredCapture(): void {
   context.fillText(`Pro Baby Eyes · ${ageOutput.value}`, 28, canvas.height - 52);
   context.font = `${Math.max(16, Math.round(canvas.width * 0.018))}px system-ui, sans-serif`;
   context.fillText('Approximate educational simulation — not medical advice', 28, canvas.height - 24);
+  return true;
 }
 
 async function captureImage(): Promise<void> {
-  drawFilteredCapture();
+  if (captureButton.disabled || !drawFilteredCapture()) return;
   latestCapture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png', 0.95));
-  shareButton.disabled = !latestCapture;
+  setAppState(latestCapture ? 'captured' : 'camera-running');
 }
 
 async function shareImage(): Promise<void> {
@@ -93,17 +131,19 @@ for (const preset of [0, 3, 6, 12]) {
   button.textContent = `${preset}m`;
   button.addEventListener('click', () => {
     ageSlider.value = String(preset);
+    clearCapture();
     updateSimulation();
   });
   presetRow.append(button);
 }
 
-startCameraButton.addEventListener('click', () => void startCamera().catch((error) => {
-  cameraEmpty.querySelector('span')!.textContent = 'Camera permission failed. Try HTTPS or localhost.';
-  console.error(error);
-}));
-ageSlider.addEventListener('input', updateSimulation);
+startCameraButton.addEventListener('click', () => void startCamera());
+ageSlider.addEventListener('input', () => {
+  clearCapture();
+  updateSimulation();
+});
 captureButton.addEventListener('click', () => void captureImage());
 shareButton.addEventListener('click', () => void shareImage());
 
 updateSimulation();
+setAppState('idle', 'Camera preview');
