@@ -1,0 +1,19 @@
+{
+  "name": "Pro Baby Eyes",
+  "short_name": "Baby Eyes",
+  "description": "A warm infant-vision camera simulator for parents.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff7f0",
+  "theme_color": "#f8d8c5",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/baby-eyes-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
