@@ -63,6 +63,27 @@ npm run dev
 
 Camera access generally requires `localhost` or HTTPS.
 
+
+## Current prototype status
+
+A first running mobile-first browser prototype is implemented.
+
+Additional implemented polish beyond the initial shell:
+
+- Extracted `src/visionModel.ts` so the infant-vision parameters are separated from UI code.
+- Explicit camera state handling for startup, errors, running, and captured states.
+- Baby view vs. adult comparison toggle.
+- Polished capture overlay with app name, selected age, active view mode, and disclaimer.
+- PWA manifest and SVG icon.
+- Morning handoff in `docs/morning-handoff.md`.
+
+Useful docs:
+
+- `docs/product-requirements.md` — Phase 1 product requirements.
+- `docs/technical-spec.md` — Phase 2 technical task specification.
+- `docs/implementation-plan.md` — staged implementation direction.
+- `docs/research-notes.md` — initial public research notes.
+
 ## First-pass simulation model
 
 The MVP uses simple anchor points from the report and linearly interpolates between them.
