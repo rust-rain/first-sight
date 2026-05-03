@@ -1,191 +1,181 @@
 # Pro Baby Eyes
 
-**Pro Baby Eyes** is an MVP concept for a mobile app that helps parents approximate how their baby sees the world at different stages of visual development, capture those simulated views, and share them with family and loved ones.
+**Pro Baby Eyes** is a mobile-friendly camera app that helps parents approximate how their baby may see the world from birth to 12 months, capture those simulated views, and share them with loved ones.
 
-The emotional idea is simple: parents already wonder _“what does my baby see right now?”_ This app turns that curiosity into a beautiful, educational, shareable experience.
+The emotional hook is simple: parents often wonder _“what does my baby see right now?”_ This app turns that curiosity into a warm, educational, shareable camera experience.
 
-> Working principle: this is an approximate educational simulation, not a medical or diagnostic tool.
+> This is an approximate developmental-vision simulation, not a medical or diagnostic tool.
 
-## Product vision
+## What we are building
 
-Build a gentle, parent-friendly camera experience where a parent can:
+A parent opens the app, starts the camera, chooses the baby’s age, and sees a live baby-vision approximation. They can capture the filtered image and share it with family.
 
-1. Open the camera.
-2. Select the baby’s age or enter their birth date.
-3. See a real-time approximation of the baby’s visual perception.
-4. Capture a photo or short clip with the baby-vision effect applied.
-5. Save or share it with loved ones.
-6. Learn short, reassuring facts about what develops at that age.
+The simulation is based on the main developmental axes from the research report:
 
-The app should feel warm, magical, and trustworthy — less like a clinical filter app, more like a tiny window into the baby’s developing world.
+- **Acuity / spatial detail** — newborns see very low detail; acuity improves steeply over the first year.
+- **Contrast sensitivity** — the biggest immaturity early on; newborns need much stronger contrast than adults.
+- **Color vision** — weak at birth, red/green signals develop over the first months, and color is much stronger by ~3–6 months.
+- **Depth / distance perception** — stereopsis is absent at birth and appears around ~3–5 months.
+- **Newborn sweet spot** — faces around parent-feeding distance (~30 cm) are far more recognizable than farther faces.
 
-## Why this is worth building
+The MVP should make these ideas understandable in seconds, not bury parents in science.
 
-Parents take thousands of photos of their children, but almost none from the child’s perspective. Pro Baby Eyes creates a new kind of memory:
+## Product principles
 
-- “This is how our baby might have seen the Christmas tree at 2 months.”
-- “This is how the garden may look to her at 5 months.”
-- “This is what grandma’s face might look like from newborn focus distance.”
+1. **Magic first, science underneath** — the first reaction should be “oh wow,” then “that makes sense.”
+2. **Honest approximation** — never imply we can know exactly what a specific baby sees.
+3. **Privacy by default** — process locally; do not upload baby/family images in the MVP.
+4. **Fast sharing** — capture and share in under 30 seconds.
+5. **Warm tone** — educational, reassuring, and beautiful; not clinical or anxiety-inducing.
 
-It combines emotional storytelling, developmental education, and camera-based sharing in a way that is immediately understandable.
+## Current MVP stack decision
 
-## Target users
+For the overnight MVP, use **TypeScript + Vite as a mobile-first web/PWA prototype**.
 
-Primary users:
+Why:
 
-- New parents with babies from birth to ~12 months
-- Family members who want to understand the baby’s world
-- Parents who enjoy milestone tracking, baby photos, and keepsakes
+- Fastest path to a working camera demo.
+- Runs on phones via browser with no app-store loop.
+- HTML5 `getUserMedia` gives live camera access.
+- CSS/canvas filters are enough for a first emotional prototype.
+- The same age-mapping model can later feed WebGL shaders or a React Native/Expo app.
 
-Secondary users:
+Native mobile can come later if camera performance, distribution, or app polish demands it.
 
-- Pediatric educators
-- Midwives, doulas, and parenting-course creators
-- Baby-development content creators
+## Implemented MVP shell
 
-## MVP scope
+This repo currently includes a first web prototype:
 
-The first MVP should be deliberately small and charming.
+- Live device camera preview
+- Age slider from 0–12 months
+- Presets for 0, 3, 6, and 12 months
+- CSS-filter simulation for blur, contrast, grayscale, and saturation
+- Age-specific educational copy
+- Capture to canvas
+- Native share sheet when supported, download fallback otherwise
 
-### Core MVP features
+Run locally:
 
-- **Age selector**
-  - Newborn
-  - 1 month
-  - 2–3 months
-  - 4–5 months
-  - 6–8 months
-  - 9–12 months
+```bash
+npm install
+npm run dev
+```
 
-- **Live camera preview**
-  - Apply an approximate age-based visual filter in real time.
+Camera access generally requires `localhost` or HTTPS.
 
-- **Capture image**
-  - Save a still image with the selected baby-vision simulation.
+## First-pass simulation model
 
-- **Share image**
-  - Use native share sheet for WhatsApp, Signal, Discord, Instagram, etc.
+The MVP uses simple anchor points from the report and linearly interpolates between them.
 
-- **Tiny educational card**
-  - One short fact per age stage.
-  - Clear disclaimer that perception varies and the simulation is approximate.
-
-### Nice-to-have after MVP
-
-- Birth-date based automatic age calculation
-- Before/after slider
-- Short video capture
-- “Baby perspective” framing guide based on typical focus distance
-- Milestone timeline
-- Custom share cards with age label and caption
-- Partner/family album
-- Pediatric-reviewed content
-
-## Visual simulation model
-
-The simulation should start simple and transparent. The goal is not perfect scientific fidelity; it is a believable approximation grounded in known infant visual development.
-
-Potential filter dimensions:
-
-- **Visual acuity / blur** — younger babies see less detail.
-- **Contrast sensitivity** — newborns respond strongly to high contrast.
-- **Color perception** — color vision develops over the first months and is relatively good by around 5 months, though not adult-like.
-- **Focus distance** — newborns are most interested in close objects, roughly parent-face distance.
-- **Tracking / motion** — younger babies are still developing coordinated eye movement.
-- **Depth perception** — begins developing more fully around 5 months as binocular vision improves.
-
-### First-pass age presets
-
-These should be treated as product approximations, to be refined with better research and expert review.
-
-| Age stage | Approximate experience | Possible filter treatment |
+| Age | Research-inspired interpretation | MVP filter |
 |---|---|---|
-| Newborn | Light-sensitive, low detail, strongest interest in close high-contrast shapes | Heavy blur, muted colors, high-contrast emphasis, vignette / close-focus guidance |
-| 1 month | Brief focus on nearby faces/objects, bright colors begin to attract attention | Strong blur, limited detail, mild color boost for bright objects |
-| 2–3 months | Better tracking and focusing, eyes increasingly work together | Medium blur, improved contrast/color, less vignette |
-| 4–5 months | Depth perception and color vision improve significantly | Mild blur, richer colors, more natural scene depth |
-| 6–8 months | Better reaching, recognition, visual memory, room-scale interest | Light blur, near-normal color, broader usable field |
-| 9–12 months | Better distance judgment and object grasping | Very light blur, mostly natural color, subtle “still developing” softness |
+| 0 months | Very poor acuity, weak contrast sensitivity, minimal color | `blur(4px) contrast(0.3) grayscale(0.7) saturate(0.2)` |
+| 3 months | Better acuity/tracking, developing trichromatic color | `blur(2px) contrast(0.6) grayscale(0.2) saturate(0.7)` |
+| 6 months | Near-adult low-frequency contrast, much stronger color | `blur(1px) contrast(0.8) grayscale(0) saturate(0.9)` |
+| 12 months | Mostly functional, still not fully adult-like | `blur(0px) contrast(1.0) grayscale(0) saturate(1.0)` |
 
-## Scientific grounding to validate
+This is intentionally heuristic. The next version should replace the simplistic CSS approximation with shader-based image processing.
 
-Initial public references used for the README:
+## Development phases
 
-- American Academy of Ophthalmology: newborns are sensitive to bright light; central vision develops after birth; by about 2–3 months babies track and focus better; around 5 months depth perception and color vision are more developed; by 9–12 months distance judgment improves.
-- American Optometric Association: newborn focus is mainly around 8–10 inches from the face; visual abilities including focus, eye movement, and eye teaming develop over time; depth perception begins around the fifth month; good color vision is generally believed to be present by about 5 months.
+### Version A — MVP web app
 
-Before launch, the app should have:
+Goal: prove the parent-facing “aha” moment.
 
-- A clearer evidence table per age preset
-- Pediatric ophthalmology / optometry review if possible
-- Conservative language everywhere: “approximately,” “may,” “inspired by research,” “not diagnostic”
+Implementation:
 
-## UX tone
+- HTML5 video camera
+- Age slider
+- CSS filters
+- Canvas capture
+- Native share/download
+- Short educational facts
 
-The app should avoid fear or over-medicalizing. It should feel:
+This is what the repo starts with.
 
-- Warm
-- Curious
-- Beautiful
-- Reassuring
-- Honest about approximation
-- Built for memory-making, not anxiety
+### Version B — Better web/PWA prototype
 
-Example copy:
+Goal: make the simulation more believable while staying web-based.
 
-> “At this age, your baby is still learning to focus and track the world. This view is an approximation — a tiny glimpse into a rapidly developing visual system.”
+Add:
 
-## Possible tech direction
+- WebGL or canvas pipeline instead of only CSS filters
+- Better age curves for acuity, contrast sensitivity, and color
+- Before/after toggle
+- Share-card layouts with captions
+- Optional birth-date input
+- PWA install metadata
+- Lightweight analytics only if privacy-safe
 
-Likely MVP path:
+### Version C — Production-quality visual model
 
-- **React Native / Expo** for fast mobile prototyping
-- Native camera preview via Expo Camera or Vision Camera
-- GPU/image filters via Skia, WebGL, or native image processing
-- Local-only image processing for privacy
-- Native share sheet
+Goal: visually closer to a modulation-transfer-function / contrast-sensitivity model at real-time speed.
 
-Alternative fast prototype:
+Approach:
 
-- Web app / PWA using browser camera APIs
-- Faster to demo, weaker native camera/share polish
+- Separable Gaussian blur for spatial acuity loss
+- Blur/original mixing to approximate band-pass contrast sensitivity
+- Age-dependent color matrix approximating cone gain development
+- Face-size heuristic for the newborn 30 cm vs. 60 cm sweet-spot effect
+- WebGL/WebGPU on web, or Metal/Vulkan/native shaders if mobile-native
 
-Recommended first build: **Expo mobile MVP**, unless camera-filter performance becomes a blocker.
+Potential production formula:
 
-## Privacy principles
+```text
+I_infant = colorMatrix(age) * mix(blur(I_original, sigma(age)), I_original, adultLikeness(age))
+```
 
-This app touches baby/family photos, so privacy must be a first-class product feature.
+Distance refinement:
 
-- Process images locally by default.
-- Do not upload baby photos unless a future feature explicitly requires it and the parent consents.
-- No face recognition in MVP.
-- No growth profiling or medical inference.
-- Clear, plain-language privacy explanation.
+```text
+A_eff(age, faceSize) = A(age) * faceSize / referenceFaceSizeAt30cm
+```
 
-## MVP success criteria
+Smaller faces imply greater distance, therefore more blur and weaker recognizability for early ages.
 
-The MVP is successful if a parent can:
+## Privacy and safety
 
-1. Select an age.
-2. Point the camera at a familiar scene or face.
-3. Immediately feel: “Oh wow, this helps me imagine my baby’s world.”
-4. Capture and share the result in under 30 seconds.
+Because this app deals with baby and family photos:
 
-## Open questions
+- MVP image processing stays local.
+- No uploads by default.
+- No account required for the first prototype.
+- No face recognition identity features.
+- No medical claims.
+- Every share card should include conservative wording like “approximate simulation.”
 
-- Should the app use exact baby age from birth date or simple age buckets first?
-- Should the first prototype be mobile-native or browser-based?
-- How stylized should the simulation be: scientifically restrained vs. emotionally expressive?
-- Should the share output include educational text, or only the filtered image?
-- What is the brand name: Pro Baby Eyes, Baby Eyes, Through Baby Eyes, or something softer?
+## Scientific / clinical caution
 
-## Immediate next steps
+The underlying infant-vision research is real, but a consumer camera app cannot reproduce a baby’s subjective visual experience exactly. The app should say:
 
-1. Paste or export the Perplexity research report into this repo once available.
-2. Convert the report into an evidence-backed age-preset table.
-3. Build a camera-filter spike with 3 presets: newborn, 3 months, 6 months.
-4. Test whether the emotional “aha” moment works with real family scenes.
-5. Decide on mobile stack and visual identity.
+- “approximately”
+- “may see”
+- “inspired by infant vision research”
+- “not a diagnostic tool”
+
+Before public launch, we should validate copy and parameter choices with pediatric ophthalmology/optometry expertise.
+
+## Near-term roadmap
+
+1. Polish the web MVP UI and test it on iPhone/Android browsers.
+2. Add PWA manifest and icons.
+3. Add side-by-side adult vs. baby comparison.
+4. Move filtering from CSS to WebGL/canvas for better capture consistency.
+5. Add a research-backed `visionModel.ts` with named age curves and citations.
+6. Add newborn sweet-spot mode using optional face detection / face-size heuristics.
+7. Decide whether to continue as PWA or move to Expo/React Native.
+
+## Brand/name ideas
+
+Current working name: **Pro Baby Eyes**.
+
+Possible softer alternatives:
+
+- Through Baby Eyes
+- BabyView
+- Little Eyes
+- Tiny World
+- First Sight
 
 ## Disclaimer
 
