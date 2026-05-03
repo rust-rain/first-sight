@@ -1,0 +1,16 @@
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
+
+# Node / Expo future-proofing
+node_modules/
+.expo/
+dist/
+build/
+.env
+.env.*
+
+# Generated media / local captures
+captures/
+media/
