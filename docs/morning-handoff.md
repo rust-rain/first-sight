@@ -32,8 +32,8 @@ Open the local URL printed by Vite.
 Important camera caveat:
 
 - Desktop browser on `localhost` should work.
-- Phone browser over LAN may require HTTPS for camera access.
-- If testing from a phone, the next best step is running a secure local tunnel or enabling HTTPS dev mode.
+- Phone browser over LAN should use the HTTPS Vite dev URL and accept the local self-signed certificate warning.
+- If that still fails, the next best step is a trusted local tunnel.
 
 ## Verification performed
 
@@ -70,7 +70,7 @@ Recent useful commits:
 ## Recommended next tasks
 
 1. Test on Ray’s phone through HTTPS.
-2. Add an HTTPS/local-tunnel dev command for phone camera review.
+2. Try the HTTPS Vite dev URL on Ray’s phone and note browser-specific camera issues.
 3. Add a WebGL/canvas pipeline spike to replace CSS-only live filtering.
 4. Add face-size heuristic for newborn sweet-spot mode.
 5. Add before/after split slider for stronger demo value.

@@ -61,7 +61,7 @@ npm install
 npm run dev
 ```
 
-Camera access generally requires `localhost` or HTTPS.
+The dev server is configured with Vite basic SSL and binds to `0.0.0.0:5173`, so phone testing can use the machine LAN IP over HTTPS. The browser may show a self-signed certificate warning.
 
 
 ## Current prototype status
