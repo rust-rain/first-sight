@@ -99,6 +99,7 @@ let distanceMode: DistanceMode = 'near';
 let animationFrame = 0;
 let lastRenderMs = 0;
 let isSwitchingCamera = false;
+let sourceRequestId = 0;
 
 function asVideoSource(sourceCanvas: HTMLCanvasElement): HTMLVideoElement {
   return sourceCanvas as unknown as HTMLVideoElement;
@@ -125,13 +126,16 @@ function showNotice(message: string | null): void {
   inlineNotice.hidden = false;
 }
 
-function stopCameraStream(): void {
-  if (activeStream) {
-    for (const track of activeStream.getTracks()) {
-      track.stop();
-    }
-    activeStream = null;
+function stopStreamTracks(stream: MediaStream | null): void {
+  if (!stream) return;
+  for (const track of stream.getTracks()) {
+    track.stop();
   }
+}
+
+function stopCameraStream(): void {
+  stopStreamTracks(activeStream);
+  activeStream = null;
   if (video.srcObject) {
     video.srcObject = null;
   }
@@ -385,6 +389,8 @@ async function openCameraStream(constraints: MediaStreamConstraints): Promise<Me
 async function startCamera(preferredFacing: FacingMode = facingMode): Promise<void> {
   if (appState === 'starting-camera') return;
 
+  const requestId = ++sourceRequestId;
+  isSwitchingCamera = false;
   clearCapture();
   showNotice(null);
   stopCameraStream();
@@ -401,6 +407,11 @@ async function startCamera(preferredFacing: FacingMode = facingMode): Promise<vo
       audio: false,
     });
 
+    if (requestId !== sourceRequestId) {
+      stopStreamTracks(stream);
+      return;
+    }
+
     activeStream = stream;
     const track = stream.getVideoTracks()[0];
     const actualFacing = track?.getSettings?.().facingMode;
@@ -408,12 +419,22 @@ async function startCamera(preferredFacing: FacingMode = facingMode): Promise<vo
 
     video.srcObject = stream;
     await video.play();
+
+    if (requestId !== sourceRequestId) {
+      stopStreamTracks(stream);
+      if (activeStream === stream) {
+        stopCameraStream();
+      }
+      return;
+    }
+
     sourceMode = 'camera';
     setAppState('active');
     resizeRenderTargets();
     renderCurrentView();
     announce('Camera started.');
   } catch (error) {
+    if (requestId !== sourceRequestId) return;
     console.error(error);
     stopCameraStream();
     sourceMode = 'none';
@@ -426,6 +447,7 @@ async function startCamera(preferredFacing: FacingMode = facingMode): Promise<vo
 async function switchCamera(): Promise<void> {
   if (isSwitchingCamera || sourceMode !== 'camera') return;
 
+  const requestId = ++sourceRequestId;
   const previousFacing = facingMode;
   const nextFacing: FacingMode = previousFacing === 'environment' ? 'user' : 'environment';
 
@@ -445,14 +467,29 @@ async function switchCamera(): Promise<void> {
       audio: false,
     });
 
+    if (requestId !== sourceRequestId) {
+      stopStreamTracks(stream);
+      return;
+    }
+
     activeStream = stream;
     facingMode = nextFacing;
     video.srcObject = stream;
     await video.play();
+
+    if (requestId !== sourceRequestId) {
+      stopStreamTracks(stream);
+      if (activeStream === stream) {
+        stopCameraStream();
+      }
+      return;
+    }
+
     resizeRenderTargets();
     renderCurrentView();
     announce(nextFacing === 'user' ? 'Switched to front camera.' : 'Switched to back camera.');
   } catch (error) {
+    if (requestId !== sourceRequestId) return;
     const name = error instanceof DOMException || error instanceof Error ? error.name : '';
     if (name === 'OverconstrainedError' || name === 'NotFoundError' || name === 'DevicesNotFoundError') {
       try {
@@ -464,15 +501,27 @@ async function switchCamera(): Promise<void> {
           },
           audio: false,
         });
+        if (requestId !== sourceRequestId) {
+          stopStreamTracks(fallbackStream);
+          return;
+        }
         activeStream = fallbackStream;
         facingMode = previousFacing;
         video.srcObject = fallbackStream;
         await video.play();
+        if (requestId !== sourceRequestId) {
+          stopStreamTracks(fallbackStream);
+          if (activeStream === fallbackStream) {
+            stopCameraStream();
+          }
+          return;
+        }
         resizeRenderTargets();
         renderCurrentView();
         showNotice('Only one camera was found on this device.');
         announce('Only one camera was found on this device.');
       } catch (restoreError) {
+        if (requestId !== sourceRequestId) return;
         console.error(restoreError);
         stopCameraStream();
         sourceMode = 'none';
@@ -485,8 +534,10 @@ async function switchCamera(): Promise<void> {
       setAppState('error', 'Camera unavailable', describeCameraError(error));
     }
   } finally {
-    isSwitchingCamera = false;
-    updateSourceToolbar();
+    if (requestId === sourceRequestId) {
+      isSwitchingCamera = false;
+      updateSourceToolbar();
+    }
   }
 }
 
@@ -512,12 +563,16 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
 }
 
 async function loadExamplePhoto(): Promise<void> {
-  clearCapture();
-  showNotice(null);
-  stopCameraStream();
+  const requestId = ++sourceRequestId;
 
   try {
     const image = await loadHtmlImage(`${import.meta.env.BASE_URL}sample-scene.jpg`);
+    if (requestId !== sourceRequestId) return;
+
+    stopCameraStream();
+    isSwitchingCamera = false;
+    clearCapture();
+    showNotice(null);
     drawSourceImage(image, image.naturalWidth, image.naturalHeight);
     sourceMode = 'example';
     setAppState('active');
@@ -526,13 +581,19 @@ async function loadExamplePhoto(): Promise<void> {
     showNotice('Showing built-in example scene. Slide the age bar or switch to Compare.');
     announce('Example scene loaded.');
   } catch (error) {
+    if (requestId !== sourceRequestId) return;
     console.error(error);
-    sourceMode = 'none';
-    setAppState(
-      'error',
-      'Example unavailable',
-      'Could not load the example scene. Try choosing a photo from your device or starting the camera.',
-    );
+    isSwitchingCamera = false;
+    if (sourceMode !== 'none') {
+      showNotice('Could not load the example scene. Your current view is still active.');
+      updateSourceToolbar();
+    } else {
+      setAppState(
+        'error',
+        'Example unavailable',
+        'Could not load the example scene. Try choosing a photo from your device or starting the camera.',
+      );
+    }
   }
 }
 
@@ -542,12 +603,10 @@ async function loadUserPhoto(file: File): Promise<void> {
     return;
   }
 
-  clearCapture();
-  showNotice(null);
-  stopCameraStream();
-
+  const requestId = ++sourceRequestId;
   let objectUrl: string | null = null;
   let bitmap: ImageBitmap | null = null;
+  let decodedImage: HTMLImageElement | null = null;
 
   try {
     if (typeof createImageBitmap === 'function') {
@@ -556,11 +615,21 @@ async function loadUserPhoto(file: File): Promise<void> {
       } catch {
         bitmap = await createImageBitmap(file);
       }
-      drawSourceImage(bitmap, bitmap.width, bitmap.height);
     } else {
       objectUrl = URL.createObjectURL(file);
-      const image = await loadHtmlImage(objectUrl);
-      drawSourceImage(image, image.naturalWidth, image.naturalHeight);
+      decodedImage = await loadHtmlImage(objectUrl);
+    }
+
+    if (requestId !== sourceRequestId) return;
+
+    stopCameraStream();
+    isSwitchingCamera = false;
+    clearCapture();
+    showNotice(null);
+    if (bitmap) {
+      drawSourceImage(bitmap, bitmap.width, bitmap.height);
+    } else if (decodedImage) {
+      drawSourceImage(decodedImage, decodedImage.naturalWidth, decodedImage.naturalHeight);
     }
 
     sourceMode = 'photo';
@@ -570,8 +639,20 @@ async function loadUserPhoto(file: File): Promise<void> {
     showNotice('Photo loaded locally on your device. Nothing was uploaded.');
     announce('Photo loaded locally.');
   } catch (error) {
+    if (requestId !== sourceRequestId) return;
     console.error(error);
-    showNotice('Could not open that photo. Try a different image or use the built-in example.');
+    isSwitchingCamera = false;
+    if (sourceMode !== 'none') {
+      const msg = 'Could not open that photo. Your current view is still active — try a different image.';
+      showNotice(msg);
+      announce(msg);
+      updateSourceToolbar();
+    } else {
+      setAppState('idle', 'Point your camera at a face or room', null);
+      const msg = 'Could not open that photo. Try a different image, use the example, or start the camera.';
+      showNotice(msg);
+      announce(msg);
+    }
   } finally {
     if (bitmap) bitmap.close();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -805,6 +886,7 @@ window.addEventListener('resize', () => {
 });
 
 window.addEventListener('pagehide', () => {
+  sourceRequestId += 1;
   cancelAnimationFrame(animationFrame);
   stopCameraStream();
 });
