@@ -3,10 +3,10 @@ import { clampAge, filterValuesForAge, scientificVisionProfileForAge, visionProf
 import { clampByte, drawVideoCover } from '../src/renderers/shared';
 
 describe.each([visionProfileForAge, scientificVisionProfileForAge])('vision profiles', (profile) => {
-  it('increases acuity and decreases blur with age', () => {
+  it('increases acuity and never increases blur with age', () => {
     for (let age = 1; age <= 12; age++) {
       expect(profile(age).acuity).toBeGreaterThan(profile(age - 1).acuity);
-      expect(profile(age).blurPxAt720p).toBeLessThan(profile(age - 1).blurPxAt720p);
+      expect(profile(age).blurPxAt720p).toBeLessThanOrEqual(profile(age - 1).blurPxAt720p);
     }
   });
   it('develops red-green ahead of blue-yellow', () => {
@@ -31,6 +31,23 @@ describe.each([visionProfileForAge, scientificVisionProfileForAge])('vision prof
       expect(Number.isFinite(p.blurPxAt720p)).toBe(true);
     }
   });
+});
+
+it('reduces scientific blur until the pixel-grid cutoff, then holds it constant', () => {
+  for (let age = 1; age <= 9; age++) {
+    expect(scientificVisionProfileForAge(age).blurPxAt720p)
+      .toBeLessThan(scientificVisionProfileForAge(age - 1).blurPxAt720p);
+  }
+  const cappedBlur = scientificVisionProfileForAge(9).blurPxAt720p;
+  for (let age = 10; age <= 12; age++) {
+    expect(scientificVisionProfileForAge(age).blurPxAt720p).toBe(cappedBlur);
+  }
+});
+
+it('strictly reduces legacy blur throughout the first year', () => {
+  for (let age = 1; age <= 12; age++) {
+    expect(visionProfileForAge(age).blurPxAt720p).toBeLessThan(visionProfileForAge(age - 1).blurPxAt720p);
+  }
 });
 
 describe('model and renderer helpers', () => {
