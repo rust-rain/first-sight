@@ -1,17 +1,26 @@
 {
-  "name": "pro-baby-eyes",
+  "name": "first-sight",
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "description": "A browser-based approximation of infant vision during the first year.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rust-rain/first-sight.git"
+  },
+  "homepage": "https://rust-rain.github.io/first-sight/",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "build": "tsc && vite build",
     "preview": "vite preview --host 0.0.0.0"
   },
-  "dependencies": {
-    "@vitejs/plugin-basic-ssl": "latest",
-    "vite": "latest",
-    "typescript": "latest"
-  },
-  "devDependencies": {}
+  "devDependencies": {
+    "@vitejs/plugin-basic-ssl": "2.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
 }

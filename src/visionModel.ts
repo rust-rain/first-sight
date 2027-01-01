@@ -165,6 +165,7 @@ function distanceAcuityMultiplier(ageMonths: number, distanceMode: DistanceMode)
 function gaussianSigmaFromCyclesPerDegree(cyclesPerDegree: number): number {
   const assumedPixelsPerDegreeAt720p = 22;
   const cutoffCyclesPerPixel = clamp01(cyclesPerDegree / assumedPixelsPerDegreeAt720p);
+  // Keep the cutoff below the pixel grid's Nyquist limit (0.5 cycles/pixel).
   const safeCutoff = Math.max(0.045, Math.min(0.45, cutoffCyclesPerPixel));
   const tau = 0.1;
   const sigma = Math.sqrt(-Math.log(tau) / (2 * Math.PI * Math.PI * safeCutoff * safeCutoff));
