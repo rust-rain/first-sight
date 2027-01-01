@@ -2,6 +2,8 @@
 
 _Date: 2026-06-27_
 
+> **Note:** This report audited the earlier prototype (formerly named `pro-baby-eyes`) before the current research-based view was added. For a concise summary of what **First Sight** models today and where it simplifies, see [`docs/science.md`](science.md).
+
 ## Purpose
 
 This report does **not** implement changes. It documents the most defensible research-backed way to model the current `pro-baby-eyes` filter, separates **direct literature findings** from **derived implementation formulas**, and audits the current code against that standard.
@@ -31,7 +33,7 @@ The current implementation is already a solid **research-informed prototype**, b
 
 ### Bottom line
 
-If Ray wants a credible public claim, the honest wording is still:
+For a credible public claim, the honest wording is still:
 
 > **research-informed educational approximation**
 
@@ -56,7 +58,8 @@ If we want the strongest realistic version without overbuilding, the next target
 
 1. **Leat, Yadav & Irving (2009)** — _Development of Visual Acuity and Contrast Sensitivity in Children_  
    DOI: `10.3921/joptom.2009.19`  
-   Link: https://doi.org/10.3921/joptom.2009.19
+   Link: https://doi.org/10.3921/joptom.2009.19  
+   Open access: https://pmc.ncbi.nlm.nih.gov/articles/PMC3972638/
 
 2. **Banks & Salapatek (1978)** — _Acuity and contrast sensitivity in 1-, 2-, and 3-month-old human infants_  
    PMID: `640783`  
@@ -167,10 +170,10 @@ What the literature **does not** provide is a ready-made continuous formula from
 
 ### Direct findings
 
-Clinical guidance from AAO/AOA consistently says:
+Clinical guidance notes:
 
-- newborns and young infants are most engaged by objects roughly **8–10 inches** / **20–25 cm** away
-- early attention is especially tuned to **near faces** and **high-contrast nearby objects**
+- **AOA:** newborns focus primarily on objects roughly **8–10 inches** / **20–25 cm** away (about the distance to a parent's face)
+- **AAO:** newborns are mostly interested in very close objects, can detect objects to the side with peripheral vision while central vision matures, and are very sensitive to bright light
 
 BabySee’s public description also emphasizes that **faces stand out strongly** even when the world is blurry.
 
