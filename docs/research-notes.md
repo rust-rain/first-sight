@@ -16,4 +16,17 @@ The original Perplexity report link could not be fetched from the assistant envi
 - Around 5 months: depth perception and color vision are meaningfully better.
 - 9–12 months: distance judgment and visually guided grasping are much stronger.
 
-These are product approximations and should be refined before public launch.
+These were product approximations for the MVP and should be refined before public launch.
+
+## Sweet Spot model sources added
+
+Saved under `papers/`:
+
+- Leat, Yadav & Irving — “Development of Visual Acuity and Contrast Sensitivity in Children”
+  - Key use: newborn visual acuity around 1 cycle/degree; first-year acuity values vary widely and remain below adult-like values.
+- Banks & Salapatek — “Acuity and contrast sensitivity in 1-, 2-, and 3-month-old human infants”
+  - Key use: cutoff acuity anchors at 1, 2, and 3 months: 2.4, 2.8, and 4.0 cycles/degree.
+- Skelton, Maule & Franklin — “Infant color perception: Insight into perceptual development”
+  - Key use: newborn color detection is poor; red/green mechanisms develop before blue/yellow; trichromacy appears around 3 months; color is much more useful by 6 months.
+- Boston Children’s BabySee article
+  - Key use: competitive/product benchmark for simulating clarity, color, and contrast through the first year.

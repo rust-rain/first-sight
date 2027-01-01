@@ -44,6 +44,24 @@ Next engineering tasks:
 4. Improve capture quality and watermark/share-card rendering.
 5. Add PWA manifest and app icons.
 
+## Version B.5: richer canvas infant-vision model
+
+Status: implemented as the first significant post-MVP upgrade.
+
+Tasks:
+
+1. Replace direct CSS filtering with a live canvas preview fed by the hidden camera video.
+2. Convert the simple filter anchors into an age-dependent `InfantVisionProfile` with separate parameters for acuity, contrast, color-channel maturity, veiling light, peripheral falloff, and neural/noise softness.
+3. Render each frame by combining an original frame with a blurred frame, then applying per-pixel contrast compression, opponent-channel color maturation, newborn haze, and subtle peripheral degradation.
+4. Capture from the processed canvas so shared images match the live baby-view simulation instead of relying on browser CSS-filter capture behavior.
+5. Keep the adult comparison mode as an unprocessed canvas render for direct before/after checking.
+
+Notes:
+
+- This is still a heuristic educational model, not clinical calibration.
+- The CPU canvas renderer is capped to roughly 15 fps and internally scales large frames down to protect mobile performance.
+- The next serious upgrade should move the same model into WebGL fragment shaders for smoother high-resolution live preview.
+
 ## Version C: shader model
 
 Production visual direction:

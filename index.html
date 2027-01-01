@@ -16,16 +16,28 @@
   <body>
     <main class="app-shell">
       <section class="hero-card">
-        <p class="eyebrow">Infant vision simulator · MVP</p>
+        <p class="eyebrow">Infant vision simulator · V2 compare build</p>
         <h1>See the world a little more like your baby might.</h1>
         <p class="hero-copy">
-          A warm, educational camera prototype that approximates infant vision from birth to 12 months.
+          Compare the current simulation with a more scientific V2 side by side, then read the formulas,
+          assumptions, and source papers behind it.
         </p>
+        <a class="science-link" href="#scienceSection">See the science</a>
       </section>
 
       <section class="camera-card" aria-label="Live baby vision camera simulator">
         <div class="camera-frame">
-          <video id="camera" autoplay playsinline muted></video>
+          <video id="camera" class="source-video" autoplay playsinline muted></video>
+          <div class="preview-grid" id="previewGrid" data-layout="single">
+            <section class="preview-panel preview-panel--current">
+              <div class="preview-badge">Current View</div>
+              <canvas id="previewCurrent" aria-label="Current baby vision preview"></canvas>
+            </section>
+            <section class="preview-panel preview-panel--scientific" hidden>
+              <div class="preview-badge preview-badge--scientific">Scientific V2</div>
+              <canvas id="previewScientific" aria-label="Scientific V2 baby vision preview"></canvas>
+            </section>
+          </div>
           <canvas id="captureCanvas" hidden></canvas>
           <div class="camera-empty" id="cameraEmpty">
             <span>Camera preview</span>
@@ -40,11 +52,23 @@
           </div>
           <input id="ageSlider" type="range" min="0" max="12" step="0.1" value="0" />
           <div class="preset-row" id="presetRow" aria-label="Age presets"></div>
-          <div class="view-toggle" role="group" aria-label="View mode">
-            <button id="babyViewButton" type="button" aria-pressed="true">Baby view</button>
-            <button id="adultViewButton" type="button" aria-pressed="false">Adult comparison</button>
+          <div class="view-toggle" role="group" aria-label="Single preview renderer">
+            <button id="currentViewButton" type="button" aria-pressed="true">Current view</button>
+            <button id="scientificViewButton" type="button" aria-pressed="false">Scientific V2</button>
           </div>
-          <p class="mode-note" id="modeNote">Baby view applies the age-based approximation to the live camera.</p>
+          <div class="view-toggle" role="group" aria-label="Layout mode">
+            <button id="singleModeButton" type="button" aria-pressed="true">Single</button>
+            <button id="compareModeButton" type="button" aria-pressed="false">Compare</button>
+          </div>
+          <div class="distance-control">
+            <label for="distanceMode">Distance</label>
+            <select id="distanceMode" aria-describedby="modeNote">
+              <option value="near">Near face / feeding distance</option>
+              <option value="room">Room distance</option>
+              <option value="far">Far scene</option>
+            </select>
+          </div>
+          <p class="mode-note" id="modeNote">Current view applies the age-based approximation to the live camera.</p>
           <article class="fact-card">
             <h2 id="stageTitle">Newborn vision</h2>
             <p id="stageFact"></p>
@@ -54,6 +78,41 @@
             <button id="shareButton" type="button" disabled>Share</button>
           </div>
         </div>
+      </section>
+
+      <section class="science-section" id="scienceSection" aria-labelledby="scienceHeading">
+        <div class="science-header">
+          <p class="eyebrow">Scientific explanation</p>
+          <h2 id="scienceHeading">How the V2 simulation works</h2>
+          <p>
+            This is a research-informed educational approximation. We separate direct literature anchors from derived
+            implementation formulas so people can inspect what is evidence-backed and what is still model design.
+          </p>
+        </div>
+
+        <div class="science-grid" id="scienceFormulas"></div>
+
+        <article class="science-notes">
+          <h3>What the app is trying to model</h3>
+          <ul>
+            <li>Acuity / spatial detail</li>
+            <li>Contrast sensitivity development</li>
+            <li>Red–green earlier than blue–yellow color maturation</li>
+            <li>Why close faces are easier than far scenes for newborns</li>
+          </ul>
+
+          <h3>What the app is not claiming</h3>
+          <ul>
+            <li>Not a clinical simulator</li>
+            <li>Not a diagnosis or vision test</li>
+            <li>Not the exact subjective perception of one specific child</li>
+          </ul>
+        </article>
+
+        <article class="science-notes">
+          <h3>References</h3>
+          <ul class="references-list" id="scienceReferences"></ul>
+        </article>
       </section>
 
       <p class="disclaimer">

@@ -84,9 +84,13 @@ Useful docs:
 - `docs/implementation-plan.md` — staged implementation direction.
 - `docs/research-notes.md` — initial public research notes.
 
-## First-pass simulation model
+## Current simulation model
 
-The MVP uses simple anchor points from the report and linearly interpolates between them.
+The original MVP used simple CSS-filter anchor points from the report and linearly interpolated between them. The current prototype now uses a richer live canvas renderer: the camera video is hidden, each frame is rendered into a canvas, and an age-dependent infant vision profile controls blur/detail mixing, contrast compression, spatial-detail suppression, color-channel maturation, newborn veiling light, peripheral falloff, subtle noise, and a manual newborn distance/sweet-spot mode.
+
+The current “Sweet Spot” model uses cited acuity anchors in cycles/degree and separate red/green vs. blue/yellow color maturation curves. Source notes and saved papers live in `papers/`; implementation planning lives in `docs/scientific-filter-implementation-plan.md`.
+
+The old CSS anchors remain in `src/visionModel.ts` as a fallback/documentation reference.
 
 | Age | Research-inspired interpretation | MVP filter |
 |---|---|---|
@@ -95,7 +99,7 @@ The MVP uses simple anchor points from the report and linearly interpolates betw
 | 6 months | Near-adult low-frequency contrast, much stronger color | `blur(1px) contrast(0.8) grayscale(0) saturate(0.9)` |
 | 12 months | Mostly functional, still not fully adult-like | `blur(0px) contrast(1.0) grayscale(0) saturate(1.0)` |
 
-This is intentionally heuristic. The next version should replace the simplistic CSS approximation with shader-based image processing.
+This is intentionally heuristic. It is a meaningful step beyond CSS filters, but still not clinical calibration. The next version should move the same model into WebGL/WebGPU shaders for smoother high-resolution preview, real spatial-frequency filtering, and better mobile performance.
 
 ## Development phases
 
