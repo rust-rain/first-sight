@@ -1,13 +1,37 @@
 import './styles.css';
-import { currentStage, formatAge, type DistanceMode } from './visionModel';
+import {
+  currentStage,
+  formatAge,
+  scientificVisionProfileForAge,
+  visionProfileForAge,
+  type DistanceMode,
+} from './visionModel';
 import { createLegacyRenderer } from './renderers/legacyRenderer';
 import { createScientificRenderer } from './renderers/scientificRenderer';
 import { drawRoundedRect, resizeCanvasToDisplaySize } from './renderers/shared';
 import type { InfantRenderer, RendererId } from './renderers/rendererTypes';
 import { scienceFormulas, scienceReferences } from './science/content';
 
-type AppState = 'idle' | 'starting-camera' | 'camera-running' | 'error' | 'captured';
-type LayoutMode = 'single' | 'compare';
+type AppState = 'idle' | 'starting-camera' | 'active' | 'error' | 'captured';
+type SourceMode = 'none' | 'camera' | 'example' | 'photo';
+type ViewMode = 'scientific' | 'simple' | 'compare';
+type FacingMode = 'environment' | 'user';
+
+const VIEW_LABELS: Record<RendererId, string> = {
+  scientific: 'Research-based',
+  legacy: 'Simple',
+};
+
+const DISTANCE_LABELS: Record<DistanceMode, string> = {
+  near: 'close face',
+  room: 'across a room',
+  far: 'far away',
+};
+
+const AGE_PRESETS = [0, 3, 6, 12];
+const MAX_STATIC_EDGE = 1280;
+const IN_APP_BROWSER_RE =
+  /FBAN|FBAV|Instagram|Line\/|LinkedInApp|MicroMessenger|BytedanceWebview|TikTok|Snapchat|Twitter|Pinterest|WhatsApp|;\s*wv\)/i;
 
 const renderers: Record<RendererId, InfantRenderer> = {
   legacy: createLegacyRenderer(),
@@ -15,49 +39,154 @@ const renderers: Record<RendererId, InfantRenderer> = {
 };
 
 const video = document.querySelector<HTMLVideoElement>('#camera')!;
-const previewCurrent = document.querySelector<HTMLCanvasElement>('#previewCurrent')!;
 const previewScientific = document.querySelector<HTMLCanvasElement>('#previewScientific')!;
-const canvas = document.querySelector<HTMLCanvasElement>('#captureCanvas')!;
-const startCameraButton = document.querySelector<HTMLButtonElement>('#startCamera')!;
+const previewCurrent = document.querySelector<HTMLCanvasElement>('#previewCurrent')!;
+const captureCanvas = document.querySelector<HTMLCanvasElement>('#captureCanvas')!;
+const previewGrid = document.querySelector<HTMLDivElement>('#previewGrid')!;
+
 const cameraEmpty = document.querySelector<HTMLDivElement>('#cameraEmpty')!;
-const cameraEmptyText = cameraEmpty.querySelector('span')!;
+const cameraStatusTitle = document.querySelector<HTMLParagraphElement>('#cameraStatusTitle')!;
+const cameraStatusDetail = document.querySelector<HTMLParagraphElement>('#cameraStatusDetail')!;
+const startCameraButton = document.querySelector<HTMLButtonElement>('#startCamera')!;
+const tryExampleButton = document.querySelector<HTMLButtonElement>('#tryExampleButton')!;
+const choosePhotoButton = document.querySelector<HTMLButtonElement>('#choosePhotoButton')!;
+
+const sourceToolbar = document.querySelector<HTMLDivElement>('#sourceToolbar')!;
+const switchCameraButton = document.querySelector<HTMLButtonElement>('#switchCameraButton')!;
+const useCameraButton = document.querySelector<HTMLButtonElement>('#useCameraButton')!;
+const toolbarExampleButton = document.querySelector<HTMLButtonElement>('#toolbarExampleButton')!;
+const toolbarPhotoButton = document.querySelector<HTMLButtonElement>('#toolbarPhotoButton')!;
+const photoInput = document.querySelector<HTMLInputElement>('#photoInput')!;
+const inlineNotice = document.querySelector<HTMLParagraphElement>('#inlineNotice')!;
+
 const ageSlider = document.querySelector<HTMLInputElement>('#ageSlider')!;
 const ageOutput = document.querySelector<HTMLOutputElement>('#ageOutput')!;
+const presetRow = document.querySelector<HTMLDivElement>('#presetRow')!;
+const distanceModeSelect = document.querySelector<HTMLSelectElement>('#distanceMode')!;
+const scientificViewButton = document.querySelector<HTMLButtonElement>('#scientificViewButton')!;
+const simpleViewButton = document.querySelector<HTMLButtonElement>('#simpleViewButton')!;
+const compareModeButton = document.querySelector<HTMLButtonElement>('#compareModeButton')!;
+const modeNote = document.querySelector<HTMLParagraphElement>('#modeNote')!;
 const stageTitle = document.querySelector<HTMLHeadingElement>('#stageTitle')!;
 const stageFact = document.querySelector<HTMLParagraphElement>('#stageFact')!;
 const captureButton = document.querySelector<HTMLButtonElement>('#captureButton')!;
 const shareButton = document.querySelector<HTMLButtonElement>('#shareButton')!;
-const presetRow = document.querySelector<HTMLDivElement>('#presetRow')!;
-const currentViewButton = document.querySelector<HTMLButtonElement>('#currentViewButton')!;
-const scientificViewButton = document.querySelector<HTMLButtonElement>('#scientificViewButton')!;
-const singleModeButton = document.querySelector<HTMLButtonElement>('#singleModeButton')!;
-const compareModeButton = document.querySelector<HTMLButtonElement>('#compareModeButton')!;
-const distanceModeSelect = document.querySelector<HTMLSelectElement>('#distanceMode')!;
-const modeNote = document.querySelector<HTMLParagraphElement>('#modeNote')!;
-const previewGrid = document.querySelector<HTMLDivElement>('#previewGrid')!;
+
 const scienceFormulasList = document.querySelector<HTMLDivElement>('#scienceFormulas')!;
 const scienceReferencesList = document.querySelector<HTMLUListElement>('#scienceReferences')!;
+const liveStatus = document.querySelector<HTMLDivElement>('#liveStatus')!;
 
+// Terra's shared drawVideoCover() unconditionally mirrors frames horizontally.
+// We render into this offscreen buffer and flip back for the rear camera and static photos.
+const renderBufferCanvas = document.createElement('canvas');
+
+// Offscreen canvas acting as a static image source compatible with RenderRequest.video.
+const photoSourceCanvas = document.createElement('canvas');
+Object.defineProperties(photoSourceCanvas, {
+  videoWidth: { get: () => photoSourceCanvas.width },
+  videoHeight: { get: () => photoSourceCanvas.height },
+});
+
+const presetButtons = new Map<number, HTMLButtonElement>();
+
+let activeStream: MediaStream | null = null;
 let latestCapture: Blob | null = null;
 let appState: AppState = 'idle';
-let activeRendererId: RendererId = 'legacy';
-let layoutMode: LayoutMode = 'single';
+let sourceMode: SourceMode = 'none';
+let activeView: ViewMode = 'scientific';
+let facingMode: FacingMode = 'environment';
 let distanceMode: DistanceMode = 'near';
 let animationFrame = 0;
 let lastRenderMs = 0;
+let isSwitchingCamera = false;
+let sourceRequestId = 0;
 
-function setAppState(nextState: AppState, message?: string): void {
+function asVideoSource(sourceCanvas: HTMLCanvasElement): HTMLVideoElement {
+  return sourceCanvas as unknown as HTMLVideoElement;
+}
+
+function isInAppBrowser(): boolean {
+  return IN_APP_BROWSER_RE.test(navigator.userAgent);
+}
+
+function announce(message: string): void {
+  liveStatus.textContent = '';
+  requestAnimationFrame(() => {
+    liveStatus.textContent = message;
+  });
+}
+
+function showNotice(message: string | null): void {
+  if (!message) {
+    inlineNotice.hidden = true;
+    inlineNotice.textContent = '';
+    return;
+  }
+  inlineNotice.textContent = message;
+  inlineNotice.hidden = false;
+}
+
+function stopStreamTracks(stream: MediaStream | null): void {
+  if (!stream) return;
+  for (const track of stream.getTracks()) {
+    track.stop();
+  }
+}
+
+function stopCameraStream(): void {
+  stopStreamTracks(activeStream);
+  activeStream = null;
+  if (video.srcObject) {
+    video.srcObject = null;
+  }
+}
+
+function updateSourceToolbar(): void {
+  const hasSource = sourceMode !== 'none';
+  sourceToolbar.hidden = !hasSource;
+  switchCameraButton.hidden = sourceMode !== 'camera';
+  useCameraButton.hidden = sourceMode === 'camera' || sourceMode === 'none';
+
+  const switchLabel = facingMode === 'environment' ? 'Switch to front camera' : 'Switch to back camera';
+  switchCameraButton.setAttribute('aria-label', switchLabel);
+  switchCameraButton.disabled = isSwitchingCamera || appState === 'starting-camera';
+}
+
+function setAppState(nextState: AppState, title?: string, detail?: string | null): void {
   appState = nextState;
-  const cameraIsRunning = appState === 'camera-running' || appState === 'captured';
+  const isActive = appState === 'active' || appState === 'captured';
   const isStarting = appState === 'starting-camera';
 
   startCameraButton.disabled = isStarting;
-  startCameraButton.textContent = isStarting ? 'Starting…' : 'Start camera';
-  captureButton.disabled = !cameraIsRunning;
+  startCameraButton.textContent = isStarting
+    ? 'Starting camera…'
+    : appState === 'error'
+      ? 'Try again'
+      : 'Start camera';
+  captureButton.disabled = !isActive;
   shareButton.disabled = !latestCapture;
 
-  cameraEmpty.classList.toggle('hidden', cameraIsRunning);
-  if (message) cameraEmptyText.textContent = message;
+  cameraEmpty.classList.toggle('hidden', isActive);
+
+  if (title) {
+    cameraStatusTitle.textContent = title;
+  }
+
+  if (detail) {
+    cameraStatusDetail.textContent = detail;
+    cameraStatusDetail.hidden = false;
+    if (appState === 'error') {
+      cameraStatusDetail.setAttribute('role', 'alert');
+    } else {
+      cameraStatusDetail.removeAttribute('role');
+    }
+  } else if (detail === null || isActive || appState === 'idle') {
+    cameraStatusDetail.textContent = '';
+    cameraStatusDetail.hidden = true;
+    cameraStatusDetail.removeAttribute('role');
+  }
+
+  updateSourceToolbar();
 }
 
 function clearCapture(): void {
@@ -65,110 +194,468 @@ function clearCapture(): void {
   shareButton.disabled = true;
 }
 
-function updatePreviewModeUi(): void {
-  currentViewButton.setAttribute('aria-pressed', String(activeRendererId === 'legacy'));
-  scientificViewButton.setAttribute('aria-pressed', String(activeRendererId === 'scientific'));
-  singleModeButton.setAttribute('aria-pressed', String(layoutMode === 'single'));
-  compareModeButton.setAttribute('aria-pressed', String(layoutMode === 'compare'));
-  previewGrid.dataset.layout = layoutMode;
-
-  const currentPanel = previewCurrent.closest<HTMLElement>('.preview-panel');
-  const scientificPanel = previewScientific.closest<HTMLElement>('.preview-panel');
-  if (currentPanel) currentPanel.hidden = layoutMode === 'single' && activeRendererId !== 'legacy';
-  if (scientificPanel) scientificPanel.hidden = layoutMode === 'single' && activeRendererId !== 'scientific';
+function updatePresetButtons(age: number): void {
+  for (const [preset, button] of presetButtons.entries()) {
+    button.setAttribute('aria-pressed', String(Math.abs(age - preset) < 0.05));
+  }
 }
 
-function updateModeNote(): void {
-  if (layoutMode === 'compare') {
-    modeNote.textContent = `${renderers.legacy.shortLabel} vs ${renderers.scientific.shortLabel}: same camera frame, same age, same distance assumption.`;
-    return;
+function formatModeNote(age: number): string {
+  if (activeView === 'compare') {
+    return `${VIEW_LABELS.scientific} vs. ${VIEW_LABELS.legacy}: same frame, age, and distance (${DISTANCE_LABELS[distanceMode]}).`;
   }
 
-  modeNote.textContent = renderers[activeRendererId].getModeNote(Number(ageSlider.value), distanceMode);
+  const profile =
+    activeView === 'scientific'
+      ? scientificVisionProfileForAge(age, distanceMode)
+      : visionProfileForAge(age, distanceMode);
+
+  if (activeView === 'scientific') {
+    return `${VIEW_LABELS.scientific}: about ${profile.effectiveCyclesPerDegree.toFixed(1)} cycles/degree at ${DISTANCE_LABELS[distanceMode]}.`;
+  }
+
+  return `${VIEW_LABELS.legacy}: earlier approximation (includes added haze, soft edges, and grain) at ${DISTANCE_LABELS[distanceMode]}.`;
+}
+
+function updatePreviewModeUi(): void {
+  scientificViewButton.setAttribute('aria-pressed', String(activeView === 'scientific'));
+  simpleViewButton.setAttribute('aria-pressed', String(activeView === 'simple'));
+  compareModeButton.setAttribute('aria-pressed', String(activeView === 'compare'));
+  previewGrid.dataset.layout = activeView === 'compare' ? 'compare' : 'single';
+
+  const scientificPanel = previewScientific.closest<HTMLElement>('.preview-panel');
+  const simplePanel = previewCurrent.closest<HTMLElement>('.preview-panel');
+  if (scientificPanel) {
+    scientificPanel.hidden = activeView === 'simple';
+  }
+  if (simplePanel) {
+    simplePanel.hidden = activeView === 'scientific';
+  }
 }
 
 function updateSimulation(): void {
   const age = Number(ageSlider.value);
-  ageOutput.value = formatAge(age);
+  const formattedAge = formatAge(age);
+  ageOutput.value = formattedAge;
+  ageSlider.setAttribute('aria-valuenow', String(age));
+  ageSlider.setAttribute('aria-valuetext', formattedAge);
 
   const stage = currentStage(age);
   stageTitle.textContent = stage.title;
   stageFact.textContent = stage.fact;
 
+  updatePresetButtons(age);
   updatePreviewModeUi();
-  updateModeNote();
+  modeNote.textContent = formatModeNote(age);
+
+  if (sourceMode === 'example' || sourceMode === 'photo') {
+    renderCurrentView();
+  }
 }
 
-function setActiveRenderer(nextRendererId: RendererId): void {
-  activeRendererId = nextRendererId;
+function setActiveView(nextView: ViewMode): void {
+  activeView = nextView;
   clearCapture();
-  updateSimulation();
-}
-
-function setLayoutMode(nextMode: LayoutMode): void {
-  layoutMode = nextMode;
-  clearCapture();
+  showNotice(null);
   updateSimulation();
   resizeRenderTargets();
+  if (sourceMode !== 'none') {
+    renderCurrentView();
+  }
+  const viewName = nextView === 'compare' ? 'Compare both views' : `${VIEW_LABELS[nextView === 'simple' ? 'legacy' : 'scientific']} view`;
+  announce(viewName);
 }
 
 function resizeRenderTargets(): void {
-  resizeCanvasToDisplaySize(previewCurrent);
   resizeCanvasToDisplaySize(previewScientific);
+  resizeCanvasToDisplaySize(previewCurrent);
+}
+
+function activeSourceElement(): HTMLVideoElement | null {
+  if (sourceMode === 'camera' && video.videoWidth > 0 && video.videoHeight > 0) {
+    return video;
+  }
+  if ((sourceMode === 'example' || sourceMode === 'photo') && photoSourceCanvas.width > 0 && photoSourceCanvas.height > 0) {
+    return asVideoSource(photoSourceCanvas);
+  }
+  return null;
+}
+
+function shouldUnmirror(): boolean {
+  return sourceMode !== 'camera' || facingMode === 'environment';
 }
 
 function renderOne(rendererId: RendererId, targetCanvas: HTMLCanvasElement): boolean {
-  return renderers[rendererId].render({
-    video,
-    targetCanvas,
-    ageMonths: Number(ageSlider.value),
+  const source = activeSourceElement();
+  if (!source || targetCanvas.width === 0 || targetCanvas.height === 0) return false;
+
+  const ageMonths = Number(ageSlider.value);
+
+  if (!shouldUnmirror()) {
+    return renderers[rendererId].render({
+      video: source,
+      targetCanvas,
+      ageMonths,
+      distanceMode,
+    });
+  }
+
+  if (renderBufferCanvas.width !== targetCanvas.width || renderBufferCanvas.height !== targetCanvas.height) {
+    renderBufferCanvas.width = targetCanvas.width;
+    renderBufferCanvas.height = targetCanvas.height;
+  }
+
+  const didRender = renderers[rendererId].render({
+    video: source,
+    targetCanvas: renderBufferCanvas,
+    ageMonths,
     distanceMode,
   });
+  if (!didRender) return false;
+
+  const targetContext = targetCanvas.getContext('2d', { alpha: false });
+  if (!targetContext) return false;
+
+  targetContext.save();
+  targetContext.setTransform(-1, 0, 0, 1, targetCanvas.width, 0);
+  targetContext.drawImage(renderBufferCanvas, 0, 0);
+  targetContext.restore();
+  return true;
+}
+
+function renderCurrentView(): void {
+  if (activeView === 'compare') {
+    renderOne('scientific', previewScientific);
+    renderOne('legacy', previewCurrent);
+  } else if (activeView === 'scientific') {
+    renderOne('scientific', previewScientific);
+  } else {
+    renderOne('legacy', previewCurrent);
+  }
 }
 
 function renderFrame(timestamp = 0): void {
-  if (appState === 'camera-running' || appState === 'captured') {
+  if (sourceMode === 'camera' && (appState === 'active' || appState === 'captured')) {
     if (timestamp - lastRenderMs > 66) {
       lastRenderMs = timestamp;
-      if (layoutMode === 'compare') {
-        renderOne('legacy', previewCurrent);
-        renderOne('scientific', previewScientific);
-      } else {
-        renderOne(activeRendererId, activeRendererId === 'legacy' ? previewCurrent : previewScientific);
-      }
+      renderCurrentView();
     }
   }
 
   animationFrame = requestAnimationFrame(renderFrame);
 }
 
-async function startCamera(): Promise<void> {
+function describeCameraError(error: unknown): string {
+  const name = error instanceof DOMException || error instanceof Error ? error.name : '';
+  const inApp = isInAppBrowser();
+
+  if (inApp && (name === 'NotAllowedError' || name === 'SecurityError' || !navigator.mediaDevices?.getUserMedia)) {
+    return 'This in-app browser blocks camera access. Open this link in Safari or Chrome instead, or try the example or a photo below.';
+  }
+
+  if (!window.isSecureContext) {
+    return 'Camera access needs a secure HTTPS address. Open the HTTPS link, or try the example or a photo below.';
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    return 'This browser does not support live camera access. Try Safari, Chrome, or Firefox, or try the example or a photo below.';
+  }
+
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return 'Camera access was blocked. Allow camera permission in your browser settings and try again, or try the example or a photo below.';
+  }
+
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
+    return 'No camera was found on this device. You can still try First Sight with the example scene or one of your own photos below.';
+  }
+
+  if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') {
+    return 'Your camera seems to be in use by another app. Close other camera or video apps and try again, or try a photo below.';
+  }
+
+  return 'Could not start the camera right now. Try again, or explore First Sight with the example scene or a photo below.';
+}
+
+async function openCameraStream(constraints: MediaStreamConstraints): Promise<MediaStream> {
+  if (isInAppBrowser() && !navigator.mediaDevices?.getUserMedia) {
+    throw new DOMException('In-app browser blocks camera access.', 'SecurityError');
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error('Camera API unavailable.');
+  }
+  return navigator.mediaDevices.getUserMedia(constraints);
+}
+
+async function startCamera(preferredFacing: FacingMode = facingMode): Promise<void> {
   if (appState === 'starting-camera') return;
 
+  const requestId = ++sourceRequestId;
+  isSwitchingCamera = false;
   clearCapture();
-  setAppState('starting-camera', 'Requesting camera permission…');
+  showNotice(null);
+  stopCameraStream();
+  sourceMode = 'none';
+  setAppState('starting-camera', 'Requesting camera permission…', null);
 
   try {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Camera APIs are unavailable in this browser. Try a modern mobile browser over HTTPS or localhost.');
-    }
-
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await openCameraStream({
       video: {
-        facingMode: 'environment',
+        facingMode: { ideal: preferredFacing },
         width: { ideal: 1280 },
         height: { ideal: 720 },
       },
       audio: false,
     });
 
+    if (requestId !== sourceRequestId) {
+      stopStreamTracks(stream);
+      return;
+    }
+
+    activeStream = stream;
+    const track = stream.getVideoTracks()[0];
+    const actualFacing = track?.getSettings?.().facingMode;
+    facingMode = actualFacing === 'user' || actualFacing === 'environment' ? actualFacing : preferredFacing;
+
     video.srcObject = stream;
     await video.play();
-    setAppState('camera-running');
+
+    if (requestId !== sourceRequestId) {
+      stopStreamTracks(stream);
+      if (activeStream === stream) {
+        stopCameraStream();
+      }
+      return;
+    }
+
+    sourceMode = 'camera';
+    setAppState('active');
+    resizeRenderTargets();
+    renderCurrentView();
+    announce('Camera started.');
   } catch (error) {
+    if (requestId !== sourceRequestId) return;
     console.error(error);
-    const reason = error instanceof Error ? error.message : 'Camera permission failed.';
-    setAppState('error', `${reason} Camera access usually requires localhost or HTTPS.`);
+    stopCameraStream();
+    sourceMode = 'none';
+    const message = describeCameraError(error);
+    setAppState('error', 'Camera unavailable', message);
+    announce(message);
+  }
+}
+
+async function switchCamera(): Promise<void> {
+  if (isSwitchingCamera || sourceMode !== 'camera') return;
+
+  const requestId = ++sourceRequestId;
+  const previousFacing = facingMode;
+  const nextFacing: FacingMode = previousFacing === 'environment' ? 'user' : 'environment';
+
+  isSwitchingCamera = true;
+  clearCapture();
+  showNotice(null);
+  updateSourceToolbar();
+  stopCameraStream();
+
+  try {
+    const stream = await openCameraStream({
+      video: {
+        facingMode: { exact: nextFacing },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
+      audio: false,
+    });
+
+    if (requestId !== sourceRequestId) {
+      stopStreamTracks(stream);
+      return;
+    }
+
+    activeStream = stream;
+    facingMode = nextFacing;
+    video.srcObject = stream;
+    await video.play();
+
+    if (requestId !== sourceRequestId) {
+      stopStreamTracks(stream);
+      if (activeStream === stream) {
+        stopCameraStream();
+      }
+      return;
+    }
+
+    resizeRenderTargets();
+    renderCurrentView();
+    announce(nextFacing === 'user' ? 'Switched to front camera.' : 'Switched to back camera.');
+  } catch (error) {
+    if (requestId !== sourceRequestId) return;
+    const name = error instanceof DOMException || error instanceof Error ? error.name : '';
+    if (name === 'OverconstrainedError' || name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      try {
+        const fallbackStream = await openCameraStream({
+          video: {
+            facingMode: { ideal: previousFacing },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+        if (requestId !== sourceRequestId) {
+          stopStreamTracks(fallbackStream);
+          return;
+        }
+        activeStream = fallbackStream;
+        facingMode = previousFacing;
+        video.srcObject = fallbackStream;
+        await video.play();
+        if (requestId !== sourceRequestId) {
+          stopStreamTracks(fallbackStream);
+          if (activeStream === fallbackStream) {
+            stopCameraStream();
+          }
+          return;
+        }
+        resizeRenderTargets();
+        renderCurrentView();
+        showNotice('Only one camera was found on this device.');
+        announce('Only one camera was found on this device.');
+      } catch (restoreError) {
+        if (requestId !== sourceRequestId) return;
+        console.error(restoreError);
+        stopCameraStream();
+        sourceMode = 'none';
+        setAppState('error', 'Camera unavailable', describeCameraError(restoreError));
+      }
+    } else {
+      console.error(error);
+      stopCameraStream();
+      sourceMode = 'none';
+      setAppState('error', 'Camera unavailable', describeCameraError(error));
+    }
+  } finally {
+    if (requestId === sourceRequestId) {
+      isSwitchingCamera = false;
+      updateSourceToolbar();
+    }
+  }
+}
+
+function drawSourceImage(source: CanvasImageSource, width: number, height: number): void {
+  const scale = Math.min(1, MAX_STATIC_EDGE / Math.max(width, height));
+  const targetWidth = Math.max(1, Math.round(width * scale));
+  const targetHeight = Math.max(1, Math.round(height * scale));
+  photoSourceCanvas.width = targetWidth;
+  photoSourceCanvas.height = targetHeight;
+  const context = photoSourceCanvas.getContext('2d', { alpha: false });
+  if (!context) throw new Error('2D canvas context unavailable.');
+  context.drawImage(source, 0, 0, targetWidth, targetHeight);
+}
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Could not load image.'));
+    image.src = src;
+  });
+}
+
+async function loadExamplePhoto(): Promise<void> {
+  const requestId = ++sourceRequestId;
+
+  try {
+    const image = await loadHtmlImage(`${import.meta.env.BASE_URL}sample-scene.jpg`);
+    if (requestId !== sourceRequestId) return;
+
+    stopCameraStream();
+    isSwitchingCamera = false;
+    clearCapture();
+    showNotice(null);
+    drawSourceImage(image, image.naturalWidth, image.naturalHeight);
+    sourceMode = 'example';
+    setAppState('active');
+    resizeRenderTargets();
+    renderCurrentView();
+    showNotice('Showing built-in example scene. Slide the age bar or switch to Compare.');
+    announce('Example scene loaded.');
+  } catch (error) {
+    if (requestId !== sourceRequestId) return;
+    console.error(error);
+    isSwitchingCamera = false;
+    if (sourceMode !== 'none') {
+      showNotice('Could not load the example scene. Your current view is still active.');
+      updateSourceToolbar();
+    } else {
+      setAppState(
+        'error',
+        'Example unavailable',
+        'Could not load the example scene. Try choosing a photo from your device or starting the camera.',
+      );
+    }
+  }
+}
+
+async function loadUserPhoto(file: File): Promise<void> {
+  if (!file.type.startsWith('image/')) {
+    showNotice('Please choose an image file (JPEG, PNG, WebP, or HEIC).');
+    return;
+  }
+
+  const requestId = ++sourceRequestId;
+  let objectUrl: string | null = null;
+  let bitmap: ImageBitmap | null = null;
+  let decodedImage: HTMLImageElement | null = null;
+
+  try {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      } catch {
+        bitmap = await createImageBitmap(file);
+      }
+    } else {
+      objectUrl = URL.createObjectURL(file);
+      decodedImage = await loadHtmlImage(objectUrl);
+    }
+
+    if (requestId !== sourceRequestId) return;
+
+    stopCameraStream();
+    isSwitchingCamera = false;
+    clearCapture();
+    showNotice(null);
+    if (bitmap) {
+      drawSourceImage(bitmap, bitmap.width, bitmap.height);
+    } else if (decodedImage) {
+      drawSourceImage(decodedImage, decodedImage.naturalWidth, decodedImage.naturalHeight);
+    }
+
+    sourceMode = 'photo';
+    setAppState('active');
+    resizeRenderTargets();
+    renderCurrentView();
+    showNotice('Photo loaded locally on your device. Nothing was uploaded.');
+    announce('Photo loaded locally.');
+  } catch (error) {
+    if (requestId !== sourceRequestId) return;
+    console.error(error);
+    isSwitchingCamera = false;
+    if (sourceMode !== 'none') {
+      const msg = 'Could not open that photo. Your current view is still active — try a different image.';
+      showNotice(msg);
+      announce(msg);
+      updateSourceToolbar();
+    } else {
+      setAppState('idle', 'Point your camera at a face or room', null);
+      const msg = 'Could not open that photo. Try a different image, use the example, or start the camera.';
+      showNotice(msg);
+      announce(msg);
+    }
+  } finally {
+    if (bitmap) bitmap.close();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }
 
@@ -176,112 +663,135 @@ function drawPreviewLabel(
   context: CanvasRenderingContext2D,
   label: string,
   width: number,
-  tone: 'current' | 'scientific',
+  tone: 'scientific' | 'simple',
 ): void {
-  const pillHeight = Math.max(40, Math.round(width * 0.052));
-  const pillWidth = Math.max(150, Math.round(width * 0.24));
+  const fontSize = Math.max(14, Math.round(width * 0.019));
+  context.font = `700 ${fontSize}px system-ui, sans-serif`;
+  const textWidth = context.measureText(label).width;
+  const paddingX = Math.max(14, Math.round(width * 0.018));
+  const pillHeight = Math.max(36, Math.round(width * 0.048));
+  const pillWidth = Math.ceil(textWidth + paddingX * 2);
   const x = 18;
   const y = 18;
+
   drawRoundedRect(context, x, y, pillWidth, pillHeight, pillHeight / 2);
-  context.fillStyle = tone === 'current' ? 'rgba(48, 29, 24, 0.82)' : 'rgba(95, 70, 181, 0.85)';
+  context.fillStyle = tone === 'scientific' ? 'rgba(79, 61, 138, 0.9)' : 'rgba(48, 29, 24, 0.86)';
   context.fill();
   context.fillStyle = '#fff7f0';
-  context.font = `700 ${Math.max(15, Math.round(width * 0.018))}px system-ui, sans-serif`;
-  context.fillText(label, x + 18, y + pillHeight * 0.62);
+  context.textBaseline = 'middle';
+  context.fillText(label, x + paddingX, y + pillHeight / 2 + 1);
+  context.textBaseline = 'alphabetic';
 }
 
 function drawCaptureOverlay(context: CanvasRenderingContext2D, width: number, height: number): void {
-  const padding = Math.max(24, Math.round(width * 0.03));
-  const cardHeight = Math.max(132, Math.round(height * 0.16));
+  const padding = Math.max(20, Math.round(width * 0.028));
+  const cardHeight = Math.max(118, Math.round(height * 0.165));
   const cardY = height - cardHeight - padding;
-  const cardRadius = Math.max(22, Math.round(width * 0.025));
-  const distanceLabel = distanceMode === 'near' ? 'near' : distanceMode;
+  const cardRadius = Math.max(18, Math.round(width * 0.024));
   const modeLabel =
-    layoutMode === 'compare'
-      ? 'Current vs Scientific V2'
-      : `${renderers[activeRendererId].shortLabel} · ${distanceLabel}`;
+    activeView === 'compare'
+      ? `${VIEW_LABELS.scientific} vs. ${VIEW_LABELS.legacy}`
+      : `${VIEW_LABELS[activeView === 'simple' ? 'legacy' : 'scientific']} · ${DISTANCE_LABELS[distanceMode]}`;
 
   const fade = context.createLinearGradient(0, cardY - padding * 2, 0, height);
   fade.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  fade.addColorStop(1, 'rgba(24, 12, 9, 0.64)');
+  fade.addColorStop(1, 'rgba(24, 12, 9, 0.62)');
   context.fillStyle = fade;
   context.fillRect(0, cardY - padding * 2, width, height - cardY + padding * 2);
 
   drawRoundedRect(context, padding, cardY, width - padding * 2, cardHeight, cardRadius);
-  context.fillStyle = 'rgba(255, 247, 240, 0.9)';
+  context.fillStyle = 'rgba(255, 247, 240, 0.94)';
   context.fill();
 
+  const textX = padding * 1.45;
   context.fillStyle = '#8f4d36';
-  context.font = `700 ${Math.max(15, Math.round(width * 0.017))}px system-ui, sans-serif`;
-  context.fillText('PRO BABY EYES', padding * 1.55, cardY + cardHeight * 0.31);
+  context.font = `700 ${Math.max(13, Math.round(width * 0.017))}px system-ui, sans-serif`;
+  context.fillText('FIRST SIGHT', textX, cardY + cardHeight * 0.3);
 
   context.fillStyle = '#301d18';
-  context.font = `800 ${Math.max(24, Math.round(width * 0.032))}px system-ui, sans-serif`;
-  context.fillText(`${ageOutput.value} · ${modeLabel}`, padding * 1.55, cardY + cardHeight * 0.61);
+  context.font = `800 ${Math.max(18, Math.round(width * 0.03))}px system-ui, sans-serif`;
+  context.fillText(`${ageOutput.value} · ${modeLabel}`, textX, cardY + cardHeight * 0.6);
 
-  context.fillStyle = '#66483e';
-  context.font = `500 ${Math.max(14, Math.round(width * 0.015))}px system-ui, sans-serif`;
-  context.fillText('Research-informed educational simulation — not medical advice', padding * 1.55, cardY + cardHeight * 0.82);
+  context.fillStyle = '#5e4036';
+  context.font = `500 ${Math.max(12, Math.round(width * 0.015))}px system-ui, sans-serif`;
+  context.fillText('Approximate educational simulation — not medical advice', textX, cardY + cardHeight * 0.82);
 }
 
 function drawSingleCapture(): boolean {
-  const sourceCanvas = activeRendererId === 'legacy' ? previewCurrent : previewScientific;
-  const context = canvas.getContext('2d');
+  const isSimple = activeView === 'simple';
+  const sourceCanvas = isSimple ? previewCurrent : previewScientific;
+  const context = captureCanvas.getContext('2d');
   if (!context || sourceCanvas.width === 0 || sourceCanvas.height === 0) return false;
 
-  canvas.width = sourceCanvas.width;
-  canvas.height = sourceCanvas.height;
+  captureCanvas.width = sourceCanvas.width;
+  captureCanvas.height = sourceCanvas.height;
   context.drawImage(sourceCanvas, 0, 0);
-  drawPreviewLabel(context, renderers[activeRendererId].shortLabel, canvas.width, activeRendererId === 'legacy' ? 'current' : 'scientific');
-  drawCaptureOverlay(context, canvas.width, canvas.height);
+  drawPreviewLabel(
+    context,
+    isSimple ? VIEW_LABELS.legacy : VIEW_LABELS.scientific,
+    captureCanvas.width,
+    isSimple ? 'simple' : 'scientific',
+  );
+  drawCaptureOverlay(context, captureCanvas.width, captureCanvas.height);
   return true;
 }
 
 function drawCompareCapture(): boolean {
-  const context = canvas.getContext('2d');
-  if (!context || previewCurrent.width === 0 || previewScientific.width === 0) return false;
+  const context = captureCanvas.getContext('2d');
+  if (!context || previewScientific.width === 0 || previewCurrent.width === 0) return false;
 
   const gap = 20;
-  const width = previewCurrent.width + previewScientific.width + gap;
-  const height = Math.max(previewCurrent.height, previewScientific.height);
-  canvas.width = width;
-  canvas.height = height;
+  const width = previewScientific.width + previewCurrent.width + gap;
+  const height = Math.max(previewScientific.height, previewCurrent.height);
+  captureCanvas.width = width;
+  captureCanvas.height = height;
 
   context.fillStyle = '#1f1715';
   context.fillRect(0, 0, width, height);
-  context.drawImage(previewCurrent, 0, 0, previewCurrent.width, height);
-  context.drawImage(previewScientific, previewCurrent.width + gap, 0, previewScientific.width, height);
-  drawPreviewLabel(context, renderers.legacy.shortLabel, width, 'current');
+  context.drawImage(previewScientific, 0, 0, previewScientific.width, height);
+  context.drawImage(previewCurrent, previewScientific.width + gap, 0, previewCurrent.width, height);
+  drawPreviewLabel(context, VIEW_LABELS.scientific, width, 'scientific');
   context.save();
-  context.translate(previewCurrent.width + gap, 0);
-  drawPreviewLabel(context, renderers.scientific.shortLabel, width, 'scientific');
+  context.translate(previewScientific.width + gap, 0);
+  drawPreviewLabel(context, VIEW_LABELS.legacy, width, 'simple');
   context.restore();
-  drawCaptureOverlay(context, canvas.width, canvas.height);
+  drawCaptureOverlay(context, captureCanvas.width, captureCanvas.height);
   return true;
 }
 
 async function captureImage(): Promise<void> {
-  const didDraw = layoutMode === 'compare' ? drawCompareCapture() : drawSingleCapture();
-  if (captureButton.disabled || !didDraw) return;
-  latestCapture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png', 0.95));
-  setAppState(latestCapture ? 'captured' : 'camera-running');
+  if (captureButton.disabled) return;
+  const didDraw = activeView === 'compare' ? drawCompareCapture() : drawSingleCapture();
+  if (!didDraw) return;
+
+  latestCapture = await new Promise<Blob | null>((resolve) => captureCanvas.toBlob(resolve, 'image/png', 0.95));
+  if (latestCapture) {
+    setAppState('captured');
+    showNotice('Snapshot ready — tap Share to send or download it.');
+    announce('Snapshot ready to share or download.');
+  }
 }
 
 async function shareImage(): Promise<void> {
   if (!latestCapture) return;
+  const viewSlug = activeView === 'compare' ? 'compare' : activeView === 'simple' ? 'simple' : 'research-based';
   const file = new File(
     [latestCapture],
-    `pro-baby-eyes-${ageSlider.value}-months-${layoutMode === 'compare' ? 'compare-current-scientific' : activeRendererId}-${distanceMode}.png`,
+    `first-sight-${ageSlider.value}-months-${viewSlug}-${distanceMode}.png`,
     { type: 'image/png' },
   );
 
   if (navigator.canShare?.({ files: [file] })) {
-    await navigator.share({
-      title: 'Pro Baby Eyes',
-      text: `A research-informed baby-vision simulation at ${ageOutput.value}.`,
-      files: [file],
-    });
-    return;
+    try {
+      await navigator.share({
+        title: 'First Sight',
+        text: `Approximate baby-vision simulation at ${ageOutput.value}.`,
+        files: [file],
+      });
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+    }
   }
 
   const url = URL.createObjectURL(latestCapture);
@@ -290,6 +800,7 @@ async function shareImage(): Promise<void> {
   link.download = file.name;
   link.click();
   URL.revokeObjectURL(url);
+  showNotice('Saved snapshot to your downloads.');
 }
 
 function populateScienceSection(): void {
@@ -309,44 +820,79 @@ function populateScienceSection(): void {
 
   for (const item of scienceReferences) {
     const li = document.createElement('li');
-    li.innerHTML = `<a href="${item.url}" target="_blank" rel="noreferrer">${item.title}</a><span>${item.usedFor}</span>`;
+    const link = document.createElement('a');
+    link.href = item.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = item.title;
+
+    const note = document.createElement('span');
+    note.textContent = item.usedFor;
+    li.append(link, note);
     scienceReferencesList.append(li);
   }
 }
 
-for (const preset of [0, 3, 6, 12]) {
+for (const preset of AGE_PRESETS) {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = `${preset}m`;
+  button.setAttribute('aria-label', preset === 0 ? 'Newborn, 0 months' : `${preset} months`);
+  button.setAttribute('aria-pressed', String(preset === 0));
   button.addEventListener('click', () => {
     ageSlider.value = String(preset);
     clearCapture();
     updateSimulation();
   });
+  presetButtons.set(preset, button);
   presetRow.append(button);
 }
 
-startCameraButton.addEventListener('click', () => void startCamera());
+startCameraButton.addEventListener('click', () => void startCamera('environment'));
+useCameraButton.addEventListener('click', () => void startCamera('environment'));
+switchCameraButton.addEventListener('click', () => void switchCamera());
+tryExampleButton.addEventListener('click', () => void loadExamplePhoto());
+toolbarExampleButton.addEventListener('click', () => void loadExamplePhoto());
+choosePhotoButton.addEventListener('click', () => photoInput.click());
+toolbarPhotoButton.addEventListener('click', () => photoInput.click());
+photoInput.addEventListener('change', () => {
+  const file = photoInput.files?.[0];
+  photoInput.value = '';
+  if (file) {
+    void loadUserPhoto(file);
+  }
+});
+
 ageSlider.addEventListener('input', () => {
   clearCapture();
   updateSimulation();
 });
 captureButton.addEventListener('click', () => void captureImage());
 shareButton.addEventListener('click', () => void shareImage());
-currentViewButton.addEventListener('click', () => setActiveRenderer('legacy'));
-scientificViewButton.addEventListener('click', () => setActiveRenderer('scientific'));
-singleModeButton.addEventListener('click', () => setLayoutMode('single'));
-compareModeButton.addEventListener('click', () => setLayoutMode('compare'));
+scientificViewButton.addEventListener('click', () => setActiveView('scientific'));
+simpleViewButton.addEventListener('click', () => setActiveView('simple'));
+compareModeButton.addEventListener('click', () => setActiveView('compare'));
 distanceModeSelect.addEventListener('change', () => {
   distanceMode = distanceModeSelect.value as DistanceMode;
   clearCapture();
   updateSimulation();
 });
-window.addEventListener('resize', resizeRenderTargets);
+
+window.addEventListener('resize', () => {
+  resizeRenderTargets();
+  if (sourceMode !== 'none') {
+    renderCurrentView();
+  }
+});
+
+window.addEventListener('pagehide', () => {
+  sourceRequestId += 1;
+  cancelAnimationFrame(animationFrame);
+  stopCameraStream();
+});
 
 populateScienceSection();
 updateSimulation();
-setAppState('idle', 'Camera preview');
+setAppState('idle', 'Point your camera at a face or room', null);
 resizeRenderTargets();
 animationFrame = requestAnimationFrame(renderFrame);
-window.addEventListener('pagehide', () => cancelAnimationFrame(animationFrame));
