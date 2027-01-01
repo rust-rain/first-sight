@@ -6,119 +6,211 @@
     <meta name="theme-color" content="#f8d8c5" />
     <meta
       name="description"
-      content="A warm mobile camera prototype that approximates infant vision from birth to 12 months."
+      content="See roughly what your baby may see from birth to 12 months through your phone camera. Free, private, and runs entirely in your browser."
     />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/svg+xml" href="/icons/baby-eyes-icon.svg" />
-    <link rel="apple-touch-icon" href="/icons/baby-eyes-icon.svg" />
-    <title>Pro Baby Eyes</title>
+    <link rel="canonical" href="https://rust-rain.github.io/first-sight/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="First Sight" />
+    <meta property="og:url" content="https://rust-rain.github.io/first-sight/" />
+    <meta property="og:title" content="First Sight — See what your baby may see" />
+    <meta
+      property="og:description"
+      content="Point your phone camera at a room or try the built-in example to see roughly how vision develops from birth to 12 months. Runs locally with no uploads."
+    />
+    <meta property="og:image" content="https://rust-rain.github.io/first-sight/og-preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="First Sight preview showing the same nursery toys at newborn, 3 months, 6 months, and 12 months."
+    />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="First Sight — See what your baby may see" />
+    <meta
+      name="twitter:description"
+      content="See roughly what your baby may see from birth to 12 months. Runs locally in your browser with no uploads."
+    />
+    <meta name="twitter:image" content="https://rust-rain.github.io/first-sight/og-preview.png" />
+    <meta
+      name="twitter:image:alt"
+      content="First Sight preview showing the same nursery toys at newborn, 3 months, 6 months, and 12 months."
+    />
+
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/first-sight-icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <title>First Sight — See what your baby may see</title>
   </head>
   <body>
-    <main class="app-shell">
-      <section class="hero-card">
-        <p class="eyebrow">Infant vision simulator · V2 compare build</p>
+    <a class="skip-link" href="#simulator">Skip to simulator</a>
+
+    <div class="app-shell">
+      <header class="hero-card">
+        <p class="eyebrow">First Sight</p>
         <h1>See the world a little more like your baby might.</h1>
         <p class="hero-copy">
-          Compare the current simulation with a more scientific V2 side by side, then read the formulas,
-          assumptions, and source papers behind it.
+          Slide from birth to 12 months for a calm, research-based look at early vision.
         </p>
-        <a class="science-link" href="#scienceSection">See the science</a>
-      </section>
+        <a class="science-link" href="#scienceSection">How the simulation works</a>
+      </header>
 
-      <section class="camera-card" aria-label="Live baby vision camera simulator">
-        <div class="camera-frame">
-          <video id="camera" class="source-video" autoplay playsinline muted></video>
-          <div class="preview-grid" id="previewGrid" data-layout="single">
-            <section class="preview-panel preview-panel--current">
-              <div class="preview-badge">Current View</div>
-              <canvas id="previewCurrent" aria-label="Current baby vision preview"></canvas>
-            </section>
-            <section class="preview-panel preview-panel--scientific" hidden>
-              <div class="preview-badge preview-badge--scientific">Scientific V2</div>
-              <canvas id="previewScientific" aria-label="Scientific V2 baby vision preview"></canvas>
-            </section>
-          </div>
-          <canvas id="captureCanvas" hidden></canvas>
-          <div class="camera-empty" id="cameraEmpty">
-            <span>Camera preview</span>
-            <button id="startCamera" type="button">Start camera</button>
-          </div>
-        </div>
+      <main id="simulator">
+        <section class="camera-card" aria-labelledby="simulatorHeading">
+          <h2 id="simulatorHeading" class="sr-only">Baby vision simulator</h2>
 
-        <div class="controls">
-          <div class="age-row">
-            <label for="ageSlider">Baby age</label>
-            <output id="ageOutput" for="ageSlider">0 months</output>
+          <div class="preview-column">
+            <div class="camera-frame">
+              <video id="camera" class="source-video" autoplay playsinline muted></video>
+              <div class="preview-grid" id="previewGrid" data-layout="single">
+                <section class="preview-panel preview-panel--scientific" aria-label="Research-based simulation">
+                  <div class="preview-badge preview-badge--scientific">Research-based</div>
+                  <canvas
+                    id="previewScientific"
+                    role="img"
+                    aria-label="Research-based baby vision preview"
+                  ></canvas>
+                </section>
+                <section class="preview-panel preview-panel--simple" aria-label="Simple simulation" hidden>
+                  <div class="preview-badge">Simple</div>
+                  <canvas
+                    id="previewCurrent"
+                    role="img"
+                    aria-label="Simple baby vision preview"
+                  ></canvas>
+                </section>
+              </div>
+              <canvas id="captureCanvas" hidden></canvas>
+
+              <div class="camera-empty" id="cameraEmpty">
+                <p id="cameraStatusTitle" class="camera-empty-title">Point your camera at a face or room</p>
+                <p id="cameraStatusDetail" class="camera-empty-detail" hidden></p>
+                <button id="startCamera" class="btn-primary" type="button">Start camera</button>
+                <p class="privacy-note">Pictures stay on your phone — nothing is uploaded or stored.</p>
+                <div class="fallback-actions">
+                  <button id="tryExampleButton" class="btn-secondary" type="button">Try an example</button>
+                  <button id="choosePhotoButton" class="btn-secondary" type="button">Choose a photo</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="source-toolbar" id="sourceToolbar" aria-label="Picture source" hidden>
+              <button id="switchCameraButton" class="btn-subtle" type="button" hidden>Switch camera</button>
+              <button id="useCameraButton" class="btn-subtle" type="button" hidden>Use camera</button>
+              <button id="toolbarExampleButton" class="btn-subtle" type="button" aria-label="Try example scene">Example</button>
+              <button id="toolbarPhotoButton" class="btn-subtle" type="button" aria-label="Choose a photo">Photo</button>
+            </div>
+            <input id="photoInput" type="file" accept="image/*" class="sr-only" tabindex="-1" />
+            <p id="inlineNotice" class="inline-notice" aria-live="polite" hidden></p>
           </div>
-          <input id="ageSlider" type="range" min="0" max="12" step="0.1" value="0" />
-          <div class="preset-row" id="presetRow" aria-label="Age presets"></div>
-          <div class="view-toggle" role="group" aria-label="Single preview renderer">
-            <button id="currentViewButton" type="button" aria-pressed="true">Current view</button>
-            <button id="scientificViewButton" type="button" aria-pressed="false">Scientific V2</button>
+
+          <div class="controls">
+            <div class="age-group">
+              <div class="age-row">
+                <label for="ageSlider">Baby age</label>
+                <output id="ageOutput" for="ageSlider">0 months</output>
+              </div>
+              <input
+                id="ageSlider"
+                type="range"
+                min="0"
+                max="12"
+                step="0.1"
+                value="0"
+                aria-valuemin="0"
+                aria-valuemax="12"
+                aria-valuenow="0"
+                aria-valuetext="0 months"
+              />
+              <div class="preset-row" id="presetRow" role="group" aria-label="Quick age presets"></div>
+            </div>
+
+            <div class="distance-control">
+              <label for="distanceMode">Distance</label>
+              <select id="distanceMode" aria-describedby="modeNote">
+                <option value="near">Close face (20–30 cm)</option>
+                <option value="room">Across a room (~1 m)</option>
+                <option value="far">Far away (3 m+)</option>
+              </select>
+            </div>
+
+            <div class="view-control">
+              <span class="control-label" id="viewGroupLabel">Simulation view</span>
+              <div class="view-toggle" role="group" aria-labelledby="viewGroupLabel">
+                <button id="scientificViewButton" type="button" aria-pressed="true">Research-based</button>
+                <button id="simpleViewButton" type="button" aria-pressed="false">Simple</button>
+                <button id="compareModeButton" type="button" aria-pressed="false">Compare</button>
+              </div>
+            </div>
+
+            <p class="mode-note" id="modeNote"></p>
+
+            <article class="fact-card" aria-live="polite">
+              <h3 id="stageTitle">Newborn vision</h3>
+              <p id="stageFact"></p>
+            </article>
+
+            <div class="button-row">
+              <button id="captureButton" type="button" disabled>Capture</button>
+              <button id="shareButton" type="button" disabled>Share</button>
+            </div>
           </div>
-          <div class="view-toggle" role="group" aria-label="Layout mode">
-            <button id="singleModeButton" type="button" aria-pressed="true">Single</button>
-            <button id="compareModeButton" type="button" aria-pressed="false">Compare</button>
+        </section>
+
+        <section class="science-section" id="scienceSection" aria-labelledby="scienceHeading">
+          <div class="science-header">
+            <p class="eyebrow">How it works</p>
+            <h2 id="scienceHeading">How the simulation works</h2>
+            <p>
+              First Sight is a research-informed educational approximation, not an exact picture of what any one baby
+              sees. Below, we separate published findings from our own simplified engineering choices.
+            </p>
           </div>
-          <div class="distance-control">
-            <label for="distanceMode">Distance</label>
-            <select id="distanceMode" aria-describedby="modeNote">
-              <option value="near">Near face / feeding distance</option>
-              <option value="room">Room distance</option>
-              <option value="far">Far scene</option>
-            </select>
+
+          <div class="science-grid" id="scienceFormulas"></div>
+
+          <div class="science-columns">
+            <article class="science-notes">
+              <h3>What First Sight models</h3>
+              <ul>
+                <li>Rough visual sharpness (acuity) from birth to 12 months</li>
+                <li>Gradual contrast development with strong low-frequency shapes preserved</li>
+                <li>Red–green color emerging earlier than blue–yellow</li>
+                <li>Why close faces stand out more than distant scenes for newborns</li>
+              </ul>
+            </article>
+
+            <article class="science-notes">
+              <h3>What First Sight is not</h3>
+              <ul>
+                <li>Not a clinical simulator or medical device</li>
+                <li>Not a diagnosis or vision screening test</li>
+                <li>Not the exact subjective experience of one specific child</li>
+                <li>Not an upload service — everything runs locally on your device</li>
+              </ul>
+            </article>
           </div>
-          <p class="mode-note" id="modeNote">Current view applies the age-based approximation to the live camera.</p>
-          <article class="fact-card">
-            <h2 id="stageTitle">Newborn vision</h2>
-            <p id="stageFact"></p>
+
+          <article class="science-notes">
+            <h3>Sources</h3>
+            <ul class="references-list" id="scienceReferences"></ul>
           </article>
-          <div class="button-row">
-            <button id="captureButton" type="button" disabled>Capture</button>
-            <button id="shareButton" type="button" disabled>Share</button>
-          </div>
-        </div>
-      </section>
+        </section>
+      </main>
 
-      <section class="science-section" id="scienceSection" aria-labelledby="scienceHeading">
-        <div class="science-header">
-          <p class="eyebrow">Scientific explanation</p>
-          <h2 id="scienceHeading">How the V2 simulation works</h2>
-          <p>
-            This is a research-informed educational approximation. We separate direct literature anchors from derived
-            implementation formulas so people can inspect what is evidence-backed and what is still model design.
-          </p>
-        </div>
+      <footer class="site-footer">
+        <p class="disclaimer">
+          Approximate educational simulation only — not a medical or diagnostic tool.
+        </p>
+        <p class="footer-privacy">
+          Runs entirely in your browser with no uploads or tracking.
+        </p>
+      </footer>
+    </div>
 
-        <div class="science-grid" id="scienceFormulas"></div>
-
-        <article class="science-notes">
-          <h3>What the app is trying to model</h3>
-          <ul>
-            <li>Acuity / spatial detail</li>
-            <li>Contrast sensitivity development</li>
-            <li>Red–green earlier than blue–yellow color maturation</li>
-            <li>Why close faces are easier than far scenes for newborns</li>
-          </ul>
-
-          <h3>What the app is not claiming</h3>
-          <ul>
-            <li>Not a clinical simulator</li>
-            <li>Not a diagnosis or vision test</li>
-            <li>Not the exact subjective perception of one specific child</li>
-          </ul>
-        </article>
-
-        <article class="science-notes">
-          <h3>References</h3>
-          <ul class="references-list" id="scienceReferences"></ul>
-        </article>
-      </section>
-
-      <p class="disclaimer">
-        Approximate educational simulation only — not a medical or diagnostic tool.
-      </p>
-    </main>
+    <div id="liveStatus" class="sr-only" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,19 +1,37 @@
 {
-  "name": "Pro Baby Eyes",
-  "short_name": "Baby Eyes",
-  "description": "A warm infant-vision camera simulator for parents.",
-  "start_url": "/",
-  "scope": "/",
+  "name": "First Sight",
+  "short_name": "First Sight",
+  "description": "See roughly what your baby may see from birth to 12 months through your phone camera.",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#fff7f0",
   "theme_color": "#f8d8c5",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/icons/baby-eyes-icon.svg",
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/first-sight-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
