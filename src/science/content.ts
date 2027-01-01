@@ -22,7 +22,7 @@ export const scienceFormulas = [
 export const scienceReferences = [
   {
     title: 'Leat, Yadav & Irving (2009) — Development of Visual Acuity and Contrast Sensitivity in Children',
-    url: 'https://pubmed.ncbi.nlm.nih.gov/19798113/',
+    url: 'https://doi.org/10.3921/joptom.2009.19',
     usedFor: 'First-year acuity range and contrast development context.',
   },
   {

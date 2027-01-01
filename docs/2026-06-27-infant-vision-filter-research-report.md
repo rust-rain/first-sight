@@ -56,7 +56,7 @@ If we want the strongest realistic version without overbuilding, the next target
 
 1. **Leat, Yadav & Irving (2009)** — _Development of Visual Acuity and Contrast Sensitivity in Children_  
    DOI: `10.3921/joptom.2009.19`  
-   Local file: `papers/leat-yadav-irving-2009-visual-acuity-contrast-sensitivity.pdf`
+   Link: https://doi.org/10.3921/joptom.2009.19
 
 2. **Banks & Salapatek (1978)** — _Acuity and contrast sensitivity in 1-, 2-, and 3-month-old human infants_  
    PMID: `640783`  
