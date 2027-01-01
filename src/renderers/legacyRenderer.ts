@@ -111,7 +111,7 @@ export function createLegacyRenderer(): InfantRenderer {
 
   return {
     id: 'legacy',
-    label: 'Current View',
+    label: 'Simple',
     shortLabel: 'Current',
     getModeNote(ageMonths: number, distanceMode: DistanceMode): string {
       const profile = visionProfileForAge(ageMonths, distanceMode);

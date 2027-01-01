@@ -266,13 +266,13 @@ export function scientificVisionProfileForAge(age: number, distanceMode: Distanc
     lowFrequencyBoost: 0.08 + 0.16 * (1 - smoothstep(0, 4, ageMonths)),
     contrast: clamp01(0.28 + 0.58 * smoothstep(0, 10, ageMonths) + 0.06 * acuity),
     saturation: clamp01(0.12 + 0.8 * smoothstep(0.5, 6, ageMonths)),
-    redGreenGain: clamp01(0.18 + 0.82 * smoothstep(0.25, 3, ageMonths)),
+    redGreenGain: clamp01(0.4 + 0.6 * smoothstep(0.25, 3, ageMonths)),
     blueYellowGain: clamp01(0.03 + 0.9 * smoothstep(1.0, 4.5, ageMonths)),
     veilingLight: 0.12 * newbornness,
     peripheralFalloff: 0.04 * newbornness,
     noise: 0,
     modelNote: `${effectiveCyclesPerDegree.toFixed(1)} cpd effective acuity with log-space interpolation and Gaussian cutoff mapping; ${distanceMode} distance assumption active.`,
-    citationNote: 'Scientific V2 uses the saved Leat/Banks/Skelton source set and labels remaining formula choices as research-informed approximation.',
+    citationNote: 'Research-based uses the saved Leat/Banks/Skelton source set and labels remaining formula choices as research-informed approximation.',
   };
 }
 

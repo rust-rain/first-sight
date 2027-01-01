@@ -2,7 +2,7 @@ import { scientificVisionProfileForAge, type DistanceMode, type InfantVisionProf
 import type { InfantRenderer, RenderRequest } from './rendererTypes';
 import { clampByte, drawVideoCover, ensureBufferSize } from './shared';
 
-function applyScientificPixelModel(
+export function applyScientificPixelModel(
   original: ImageData,
   blurred: ImageData,
   profile: InfantVisionProfile,
@@ -76,11 +76,11 @@ export function createScientificRenderer(): InfantRenderer {
 
   return {
     id: 'scientific',
-    label: 'Scientific V2',
-    shortLabel: 'Scientific V2',
+    label: 'Research-based',
+    shortLabel: 'Research-based',
     getModeNote(ageMonths: number, distanceMode: DistanceMode): string {
       const profile = scientificVisionProfileForAge(ageMonths, distanceMode);
-      return `Scientific V2: ${profile.modelNote} ${profile.citationNote}`;
+      return `Research-based: ${profile.modelNote} ${profile.citationNote}`;
     },
     render({ video, targetCanvas, ageMonths, distanceMode }: RenderRequest): boolean {
       const width = targetCanvas.width;

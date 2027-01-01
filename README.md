@@ -12,7 +12,7 @@ It is an educational approximation, not a medical or diagnostic tool. Nobody can
 | :---: | :---: | :---: | :---: |
 | ![First Sight simulation at newborn (0 months)](docs/images/demo-0m.png) | ![First Sight simulation at 3 months](docs/images/demo-3m.png) | ![First Sight simulation at 6 months](docs/images/demo-6m.png) | ![First Sight simulation at 12 months](docs/images/demo-12m.png) |
 
-*Original nursery-toys illustration created for First Sight (no real photographs), rendered directly through the app's research-based simulation at close viewing distance.*
+*Example nursery-toys illustration made with AI for First Sight (no real photographs), rendered directly through the app's research-based simulation at close viewing distance.*
 
 ## What it does
 
