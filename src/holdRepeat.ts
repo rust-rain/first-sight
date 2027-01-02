@@ -60,6 +60,7 @@ export function bindHoldRepeat(
   } = options;
 
   let activePointerId: number | null = null;
+  let suppressedPointerId: number | null = null;
   let didRepeat = false;
   let suppressNextClick = false;
   let initialDelayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -93,20 +94,24 @@ export function bindHoldRepeat(
     }, delayMs);
   };
 
+  const isTrackedPointer = (pointerId: number): boolean =>
+    (activePointerId !== null && pointerId === activePointerId) ||
+    (suppressedPointerId !== null && pointerId === suppressedPointerId);
+
   const handleGlobalPointerEnd: EventListener = (event) => {
     const pointerEvent = event as unknown as PointerEventLike;
-    if (activePointerId !== null && pointerEvent.pointerId === activePointerId) {
-      stopHold();
+    if (isTrackedPointer(pointerEvent.pointerId)) {
+      releasePointerGesture();
     }
   };
 
   const handleWindowBlur: EventListener = () => {
-    stopHold();
+    releasePointerGesture();
   };
 
   const handleVisibilityChange: EventListener = () => {
     if (documentTarget?.hidden) {
-      stopHold();
+      releasePointerGesture();
     }
   };
 
@@ -130,26 +135,38 @@ export function bindHoldRepeat(
 
   const stopHold = (notify = true): void => {
     if (activePointerId === null && initialDelayTimer === null && repeatTimer === null) {
-      detachGlobalListeners();
+      if (suppressedPointerId === null) {
+        detachGlobalListeners();
+      }
       return;
     }
     const repeated = didRepeat;
     activePointerId = null;
     didRepeat = false;
     clearHoldTimers();
-    detachGlobalListeners();
-    if (suppressNextClick) {
-      scheduleSuppressClear(CLICK_SUPPRESS_CLEAR_MS);
+    if (suppressedPointerId === null) {
+      detachGlobalListeners();
     }
     if (notify) {
       onEnd?.(repeated);
     }
   };
 
+  const releasePointerGesture = (notifyHoldEnd = true): void => {
+    stopHold(notifyHoldEnd);
+    suppressedPointerId = null;
+    detachGlobalListeners();
+    if (suppressNextClick) {
+      scheduleSuppressClear(CLICK_SUPPRESS_CLEAR_MS);
+    }
+  };
+
   const cancel = (): void => {
     clearSuppressResetTimer();
     suppressNextClick = false;
+    suppressedPointerId = null;
     stopHold(false);
+    detachGlobalListeners();
   };
 
   const handlePointerDown: EventListener = (event) => {
@@ -158,22 +175,22 @@ export function bindHoldRepeat(
     if (!pointerEvent.isPrimary) return;
     if (pointerEvent.pointerType === 'mouse' && pointerEvent.button !== 0) return;
 
-    stopHold(false);
+    releasePointerGesture(false);
     clearSuppressResetTimer();
     activePointerId = pointerEvent.pointerId;
+    suppressedPointerId = pointerEvent.pointerId;
     didRepeat = false;
     suppressNextClick = true;
+    attachGlobalListeners();
 
     const canContinue = onStep();
     if (!canContinue) {
       activePointerId = null;
       didRepeat = false;
-      scheduleSuppressClear(0);
       onEnd?.(false);
       return;
     }
 
-    attachGlobalListeners();
     initialDelayTimer = setTimeout(() => {
       initialDelayTimer = null;
       repeatTimer = setInterval(() => {
@@ -205,8 +222,8 @@ export function bindHoldRepeat(
 
   const handleButtonPointerEnd: EventListener = (event) => {
     const pointerEvent = event as unknown as PointerEventLike;
-    if (activePointerId !== null && pointerEvent.pointerId === activePointerId) {
-      stopHold();
+    if (isTrackedPointer(pointerEvent.pointerId)) {
+      releasePointerGesture();
     }
   };
 
@@ -230,6 +247,10 @@ export function bindHoldRepeat(
     if (suppressNextClick) {
       clearSuppressResetTimer();
       suppressNextClick = false;
+      suppressedPointerId = null;
+      if (activePointerId === null) {
+        detachGlobalListeners();
+      }
       return;
     }
     if (button.disabled) return;

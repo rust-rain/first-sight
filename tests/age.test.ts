@@ -413,6 +413,85 @@ describe('bindHoldRepeat', () => {
     controller.destroy();
   });
 
+  it('keeps click suppression after pointerleave until the pointer releases over the button', () => {
+    vi.useFakeTimers();
+    const button = createMockButton();
+    const win = createEventTarget();
+    const doc = createEventTarget() as HoldRepeatDocument;
+    const onStep = vi.fn(() => true);
+    const onEnd = vi.fn();
+
+    const controller = bindHoldRepeat(button, { onStep, onEnd, windowTarget: win, documentTarget: doc });
+    button.dispatch('pointerdown', primaryPointer({ pointerType: 'mouse' }));
+    button.dispatch('pointerleave', primaryPointer({ pointerType: 'mouse' }));
+    vi.advanceTimersByTime(500);
+    button.dispatch('pointerup', primaryPointer({ pointerType: 'mouse' }));
+    button.dispatch('click');
+
+    expect(onStep).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledWith(false);
+    controller.destroy();
+  });
+
+  it('keeps click suppression after pointermove leaves and re-enters before release', () => {
+    vi.useFakeTimers();
+    const button = createMockButton({ left: 10, right: 60, top: 20, bottom: 64 });
+    const win = createEventTarget();
+    const doc = createEventTarget() as HoldRepeatDocument;
+    const onStep = vi.fn(() => true);
+    const onEnd = vi.fn();
+
+    const controller = bindHoldRepeat(button, { onStep, onEnd, windowTarget: win, documentTarget: doc });
+    button.dispatch('pointerdown', primaryPointer({ clientX: 30, clientY: 40 }));
+    button.dispatch('pointermove', primaryPointer({ clientX: 70, clientY: 40 }));
+    vi.advanceTimersByTime(500);
+    button.dispatch('pointermove', primaryPointer({ clientX: 30, clientY: 40 }));
+    button.dispatch('pointerup', primaryPointer({ clientX: 30, clientY: 40 }));
+    button.dispatch('click');
+
+    expect(onStep).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    controller.destroy();
+  });
+
+  it('allows keyboard clicks again after releasing outside the button', () => {
+    vi.useFakeTimers();
+    const button = createMockButton();
+    const win = createEventTarget();
+    const doc = createEventTarget() as HoldRepeatDocument;
+    const onStep = vi.fn(() => true);
+
+    const controller = bindHoldRepeat(button, { onStep, windowTarget: win, documentTarget: doc });
+    button.dispatch('pointerdown', primaryPointer());
+    button.dispatch('pointerleave', primaryPointer());
+    win.dispatch('pointerup', primaryPointer());
+    vi.advanceTimersByTime(60);
+    button.dispatch('click');
+
+    expect(onStep).toHaveBeenCalledTimes(2);
+    controller.destroy();
+  });
+
+  it('keeps click suppression when pointerdown hits a boundary and releases later', () => {
+    vi.useFakeTimers();
+    const button = createMockButton();
+    const win = createEventTarget();
+    const doc = createEventTarget() as HoldRepeatDocument;
+    const onStep = vi.fn(() => false);
+    const onEnd = vi.fn();
+
+    const controller = bindHoldRepeat(button, { onStep, onEnd, windowTarget: win, documentTarget: doc });
+    button.dispatch('pointerdown', primaryPointer());
+    vi.advanceTimersByTime(200);
+    button.dispatch('pointerup', primaryPointer());
+    button.dispatch('click');
+
+    expect(onStep).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    controller.destroy();
+  });
+
   it('ignores non-primary pointers, right-clicks, and disabled buttons', () => {
     vi.useFakeTimers();
     const button = createMockButton();
