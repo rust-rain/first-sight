@@ -2,7 +2,7 @@ import { scientificVisionProfileForAge, type DistanceMode, type InfantVisionProf
 import type { InfantRenderer, RenderRequest } from './rendererTypes';
 import { clampByte, drawVideoCover, ensureBufferSize } from './shared';
 
-function applyScientificPixelModel(
+export function applyScientificPixelModel(
   original: ImageData,
   blurred: ImageData,
   profile: InfantVisionProfile,
@@ -11,6 +11,12 @@ function applyScientificPixelModel(
   const source = original.data;
   const soft = blurred.data;
   const target = out.data;
+  const baseColor = profile.redGreenGain * profile.saturation;
+  const birthProfile = scientificVisionProfileForAge(0);
+  const birthColor = birthProfile.redGreenGain * birthProfile.saturation;
+  const threeMonthProfile = scientificVisionProfileForAge(3);
+  const threeMonthColor = threeMonthProfile.redGreenGain * threeMonthProfile.saturation;
+  const earlyBoost = 0.14 * Math.max(0, (threeMonthColor - baseColor) / (threeMonthColor - birthColor));
 
   for (let index = 0; index < source.length; index += 4) {
     const sourceR = source[index];
@@ -27,16 +33,18 @@ function applyScientificPixelModel(
     const restoredLuma = lowBand + highBand * profile.detailMix;
     const contrastLuma = 128 + (restoredLuma - 128) * profile.contrast;
 
-    const redGreen = ((sourceR - sourceG) * profile.redGreenGain) / 2;
+    const maxChannel = Math.max(sourceR, sourceG, sourceB);
+    const minChannel = Math.min(sourceR, sourceG, sourceB);
+    const saturation = maxChannel === 0 ? 0 : (maxChannel - minChannel) / maxChannel;
+    const t = Math.max(0, Math.min(1, (saturation - 0.6) / 0.2));
+    const redDominance = Math.max(0, Math.min(1, (sourceR - Math.max(sourceG, sourceB)) / 32));
+    const saturatedRed = t * t * (3 - 2 * t) * redDominance;
+    const redGreen = ((sourceR - sourceG) * (baseColor + earlyBoost * saturatedRed)) / 2;
     const blueYellow = (sourceB - (sourceR + sourceG) / 2) * profile.blueYellowGain;
 
-    let r = contrastLuma + redGreen - blueYellow * 0.16;
-    let g = contrastLuma - redGreen - blueYellow * 0.16;
-    let b = contrastLuma + blueYellow * 0.8;
-
-    r = contrastLuma + (r - contrastLuma) * profile.saturation;
-    g = contrastLuma + (g - contrastLuma) * profile.saturation;
-    b = contrastLuma + (b - contrastLuma) * profile.saturation;
+    let r = contrastLuma + redGreen - blueYellow * 0.16 * profile.saturation;
+    let g = contrastLuma - redGreen - blueYellow * 0.16 * profile.saturation;
+    let b = contrastLuma + blueYellow * 0.8 * profile.saturation;
 
     const glareBlend = Math.max(0, ((lumaSource / 255) - 0.72) / 0.28) * profile.veilingLight;
     r = r * (1 - glareBlend) + 245 * glareBlend;
@@ -76,11 +84,11 @@ export function createScientificRenderer(): InfantRenderer {
 
   return {
     id: 'scientific',
-    label: 'Scientific V2',
-    shortLabel: 'Scientific V2',
+    label: 'Research-based',
+    shortLabel: 'Research-based',
     getModeNote(ageMonths: number, distanceMode: DistanceMode): string {
       const profile = scientificVisionProfileForAge(ageMonths, distanceMode);
-      return `Scientific V2: ${profile.modelNote} ${profile.citationNote}`;
+      return `Research-based: ${profile.modelNote} ${profile.citationNote}`;
     },
     render({ video, targetCanvas, ageMonths, distanceMode }: RenderRequest): boolean {
       const width = targetCanvas.width;
