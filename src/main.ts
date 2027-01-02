@@ -1,7 +1,23 @@
 import './styles.css';
 import {
+  AGE_PRESET_MONTHS,
+  MAX_AGE_DAYS,
+  daysToMonths,
+  formatAgeDays,
+  formatAgeSlug,
+  getAgeStepOption,
+  isAgeStepId,
+  isPresetActive,
+  loadAgeStepId,
+  monthsToDays,
+  normalizeSliderDays,
+  saveAgeStepId,
+  stepAgeDays,
+  type AgeStepId,
+} from './age';
+import { bindHoldRepeat } from './holdRepeat';
+import {
   currentStage,
-  formatAge,
   scientificVisionProfileForAge,
   visionProfileForAge,
   type DistanceMode,
@@ -28,7 +44,6 @@ const DISTANCE_LABELS: Record<DistanceMode, string> = {
   far: 'far away',
 };
 
-const AGE_PRESETS = [0, 3, 6, 12];
 const MAX_STATIC_EDGE = 1280;
 const IN_APP_BROWSER_RE =
   /FBAN|FBAV|Instagram|Line\/|LinkedInApp|MicroMessenger|BytedanceWebview|TikTok|Snapchat|Twitter|Pinterest|WhatsApp|;\s*wv\)/i;
@@ -62,6 +77,7 @@ const inlineNotice = document.querySelector<HTMLParagraphElement>('#inlineNotice
 const ageSlider = document.querySelector<HTMLInputElement>('#ageSlider')!;
 const ageOutput = document.querySelector<HTMLOutputElement>('#ageOutput')!;
 const presetRow = document.querySelector<HTMLDivElement>('#presetRow')!;
+const ageStepSelect = document.querySelector<HTMLSelectElement>('#ageStep')!;
 const distanceModeSelect = document.querySelector<HTMLSelectElement>('#distanceMode')!;
 const scientificViewButton = document.querySelector<HTMLButtonElement>('#scientificViewButton')!;
 const simpleViewButton = document.querySelector<HTMLButtonElement>('#simpleViewButton')!;
@@ -88,6 +104,8 @@ Object.defineProperties(photoSourceCanvas, {
 });
 
 const presetButtons = new Map<number, HTMLButtonElement>();
+const ageMinusButton = document.createElement('button');
+const agePlusButton = document.createElement('button');
 
 let activeStream: MediaStream | null = null;
 let latestCapture: Blob | null = null;
@@ -96,6 +114,8 @@ let sourceMode: SourceMode = 'none';
 let activeView: ViewMode = 'scientific';
 let facingMode: FacingMode = 'environment';
 let distanceMode: DistanceMode = 'near';
+let ageDays = 0;
+let ageStepId: AgeStepId = loadAgeStepId();
 let animationFrame = 0;
 let lastRenderMs = 0;
 let isSwitchingCamera = false;
@@ -194,10 +214,18 @@ function clearCapture(): void {
   shareButton.disabled = true;
 }
 
-function updatePresetButtons(age: number): void {
+function updatePresetButtons(currentAgeDays: number): void {
   for (const [preset, button] of presetButtons.entries()) {
-    button.setAttribute('aria-pressed', String(Math.abs(age - preset) < 0.05));
+    button.setAttribute('aria-pressed', String(isPresetActive(currentAgeDays, preset)));
   }
+}
+
+function updateStepButtons(): void {
+  const step = getAgeStepOption(ageStepId);
+  ageMinusButton.disabled = ageDays <= 0;
+  agePlusButton.disabled = ageDays >= MAX_AGE_DAYS;
+  ageMinusButton.setAttribute('aria-label', `Decrease age by ${step.label}`);
+  agePlusButton.setAttribute('aria-label', `Increase age by ${step.label}`);
 }
 
 function formatModeNote(age: number): string {
@@ -234,19 +262,21 @@ function updatePreviewModeUi(): void {
 }
 
 function updateSimulation(): void {
-  const age = Number(ageSlider.value);
-  const formattedAge = formatAge(age);
+  const ageMonths = daysToMonths(ageDays);
+  const formattedAge = formatAgeDays(ageDays);
   ageOutput.value = formattedAge;
-  ageSlider.setAttribute('aria-valuenow', String(age));
+  ageSlider.value = String(ageDays);
+  ageSlider.setAttribute('aria-valuenow', String(Number(ageDays.toFixed(2))));
   ageSlider.setAttribute('aria-valuetext', formattedAge);
 
-  const stage = currentStage(age);
+  const stage = currentStage(ageMonths);
   stageTitle.textContent = stage.title;
   stageFact.textContent = stage.fact;
 
-  updatePresetButtons(age);
+  updatePresetButtons(ageDays);
+  updateStepButtons();
   updatePreviewModeUi();
-  modeNote.textContent = formatModeNote(age);
+  modeNote.textContent = formatModeNote(ageMonths);
 
   if (sourceMode === 'example' || sourceMode === 'photo') {
     renderCurrentView();
@@ -289,7 +319,7 @@ function renderOne(rendererId: RendererId, targetCanvas: HTMLCanvasElement): boo
   const source = activeSourceElement();
   if (!source || targetCanvas.width === 0 || targetCanvas.height === 0) return false;
 
-  const ageMonths = Number(ageSlider.value);
+  const ageMonths = daysToMonths(ageDays);
 
   if (!shouldUnmirror()) {
     return renderers[rendererId].render({
@@ -704,17 +734,23 @@ function drawCaptureOverlay(context: CanvasRenderingContext2D, width: number, he
   context.fill();
 
   const textX = padding * 1.45;
+  const maxTextWidth = Math.max(80, width - padding * 2.9);
   context.fillStyle = '#8f4d36';
   context.font = `700 ${Math.max(13, Math.round(width * 0.017))}px system-ui, sans-serif`;
-  context.fillText('FIRST SIGHT', textX, cardY + cardHeight * 0.3);
+  context.fillText('FIRST SIGHT', textX, cardY + cardHeight * 0.3, maxTextWidth);
 
   context.fillStyle = '#301d18';
   context.font = `800 ${Math.max(18, Math.round(width * 0.03))}px system-ui, sans-serif`;
-  context.fillText(`${ageOutput.value} · ${modeLabel}`, textX, cardY + cardHeight * 0.6);
+  context.fillText(`${formatAgeDays(ageDays)} · ${modeLabel}`, textX, cardY + cardHeight * 0.6, maxTextWidth);
 
   context.fillStyle = '#5e4036';
   context.font = `500 ${Math.max(12, Math.round(width * 0.015))}px system-ui, sans-serif`;
-  context.fillText('Approximate educational simulation — not medical advice', textX, cardY + cardHeight * 0.82);
+  context.fillText(
+    'Approximate educational simulation — not medical advice',
+    textX,
+    cardY + cardHeight * 0.82,
+    maxTextWidth,
+  );
 }
 
 function drawSingleCapture(): boolean {
@@ -775,9 +811,10 @@ async function captureImage(): Promise<void> {
 async function shareImage(): Promise<void> {
   if (!latestCapture) return;
   const viewSlug = activeView === 'compare' ? 'compare' : activeView === 'simple' ? 'simple' : 'research-based';
+  const ageLabel = formatAgeDays(ageDays);
   const file = new File(
     [latestCapture],
-    `first-sight-${ageSlider.value}-months-${viewSlug}-${distanceMode}.png`,
+    `first-sight-${formatAgeSlug(ageDays)}-${viewSlug}-${distanceMode}.png`,
     { type: 'image/png' },
   );
 
@@ -785,7 +822,7 @@ async function shareImage(): Promise<void> {
     try {
       await navigator.share({
         title: 'First Sight',
-        text: `Approximate baby-vision simulation at ${ageOutput.value}.`,
+        text: `Approximate baby-vision simulation at ${ageLabel}.`,
         files: [file],
       });
       return;
@@ -833,20 +870,65 @@ function populateScienceSection(): void {
   }
 }
 
-for (const preset of AGE_PRESETS) {
+function configureStepButton(button: HTMLButtonElement, id: string, symbol: string): void {
+  button.id = id;
+  button.type = 'button';
+  button.className = 'age-step-button';
+  const icon = document.createElement('span');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = symbol;
+  button.append(icon);
+}
+
+function applyAgeStep(direction: -1 | 1): boolean {
+  const nextDays = stepAgeDays(ageDays, direction, ageStepId);
+  if (nextDays === ageDays) return false;
+  ageDays = nextDays;
+  clearCapture();
+  updateSimulation();
+  return direction < 0 ? ageDays > 0 : ageDays < MAX_AGE_DAYS;
+}
+
+configureStepButton(ageMinusButton, 'ageMinusButton', '−');
+configureStepButton(agePlusButton, 'agePlusButton', '+');
+presetRow.append(ageMinusButton);
+
+for (const preset of AGE_PRESET_MONTHS) {
   const button = document.createElement('button');
   button.type = 'button';
+  button.dataset.preset = String(preset);
   button.textContent = `${preset}m`;
-  button.setAttribute('aria-label', preset === 0 ? 'Newborn, 0 months' : `${preset} months`);
+  button.setAttribute('aria-label', preset === 0 ? 'Newborn' : `${preset} months`);
   button.setAttribute('aria-pressed', String(preset === 0));
   button.addEventListener('click', () => {
-    ageSlider.value = String(preset);
+    ageDays = monthsToDays(preset);
     clearCapture();
     updateSimulation();
+    announce(formatAgeDays(ageDays));
   });
   presetButtons.set(preset, button);
   presetRow.append(button);
 }
+
+presetRow.append(agePlusButton);
+ageStepSelect.value = ageStepId;
+
+const minusHold = bindHoldRepeat(ageMinusButton, {
+  onStep: () => applyAgeStep(-1),
+  onEnd: () => announce(formatAgeDays(ageDays)),
+});
+const plusHold = bindHoldRepeat(agePlusButton, {
+  onStep: () => applyAgeStep(1),
+  onEnd: () => announce(formatAgeDays(ageDays)),
+});
+
+ageStepSelect.addEventListener('change', () => {
+  if (!isAgeStepId(ageStepSelect.value)) return;
+  ageStepId = ageStepSelect.value;
+  saveAgeStepId(ageStepId);
+  updateStepButtons();
+  announce(`Age step set to ${getAgeStepOption(ageStepId).label}.`);
+});
 
 startCameraButton.addEventListener('click', () => void startCamera('environment'));
 useCameraButton.addEventListener('click', () => void startCamera('environment'));
@@ -864,6 +946,7 @@ photoInput.addEventListener('change', () => {
 });
 
 ageSlider.addEventListener('input', () => {
+  ageDays = normalizeSliderDays(Number(ageSlider.value));
   clearCapture();
   updateSimulation();
 });
@@ -886,6 +969,8 @@ window.addEventListener('resize', () => {
 });
 
 window.addEventListener('pagehide', () => {
+  minusHold.cancel();
+  plusHold.cancel();
   sourceRequestId += 1;
   cancelAnimationFrame(animationFrame);
   stopCameraStream();

@@ -110,21 +110,30 @@
             <div class="age-group">
               <div class="age-row">
                 <label for="ageSlider">Baby age</label>
-                <output id="ageOutput" for="ageSlider">0 months</output>
+                <output id="ageOutput" for="ageSlider">Newborn</output>
               </div>
               <input
                 id="ageSlider"
                 type="range"
                 min="0"
-                max="12"
-                step="0.1"
+                max="365.25"
+                step="any"
                 value="0"
                 aria-valuemin="0"
-                aria-valuemax="12"
+                aria-valuemax="365.25"
                 aria-valuenow="0"
-                aria-valuetext="0 months"
+                aria-valuetext="Newborn"
               />
-              <div class="preset-row" id="presetRow" role="group" aria-label="Quick age presets"></div>
+              <div class="preset-row" id="presetRow" role="group" aria-label="Age step controls and quick presets"></div>
+              <div class="age-step-setting">
+                <label for="ageStep">Step</label>
+                <select id="ageStep" aria-label="Age step size">
+                  <option value="1d">1 day</option>
+                  <option value="3d">3 days</option>
+                  <option value="1w" selected>1 week</option>
+                  <option value="1m">1 month</option>
+                </select>
+              </div>
             </div>
 
             <div class="distance-control">

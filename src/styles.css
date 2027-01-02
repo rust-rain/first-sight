@@ -408,23 +408,71 @@ input[type="range"] {
 
 .preset-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.4rem;
+  grid-template-columns: repeat(6, minmax(44px, 1fr));
+  gap: 0.3rem;
 }
 
 .preset-row button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
-  padding: 0.45rem 0.5rem;
+  padding: 0.45rem 0.2rem;
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--border);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
+  white-space: nowrap;
 }
 
 .preset-row button[aria-pressed="true"] {
   background: var(--ink);
   color: var(--surface);
   border-color: var(--ink);
+}
+
+.preset-row button.age-step-button {
+  background: var(--accent-soft);
+  border-color: rgba(143, 77, 54, 0.28);
+  color: var(--ink);
+  font-size: 1.2rem;
+  line-height: 1;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.preset-row button.age-step-button:active:not(:disabled) {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+
+.age-step-setting {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.age-step-setting label {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.age-step-setting select {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.35rem 0.8rem;
+  background: rgba(255, 247, 240, 0.85);
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .distance-control {

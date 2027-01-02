@@ -16,7 +16,7 @@ It is an educational approximation, not a medical or diagnostic tool. Nobody can
 
 ## What it does
 
-- Live camera view (back camera by default, with a button to switch cameras) and a 0–12 month age slider
+- Live camera view (back camera by default, with a button to switch cameras), a 0–12 month age slider, quick month presets, and minus/plus step buttons (1 week per tap by default, with an option for 1 day, 3 days, 1 week, or 1 month — saved on your device)
 - No camera needed: try the built-in example scene or pick any photo from your phone
 - Research-based simulation by default, plus an optional side-by-side comparison with an earlier simple version
 - Distance setting, because close faces fill more of a newborn's view than the far side of a room
